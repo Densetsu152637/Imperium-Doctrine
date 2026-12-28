@@ -1,6 +1,7 @@
 // The record of a run for people: per forest and critic start, end and findings, how many findings were real, the red
 // causes of every join and the number of remote runs. Built from the markers alone; written beside them. States and marks
 // use the words of the plan tool; a mark made on an older commit counts as none.
+import { exemptList } from './named-tests.mjs';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { askedPaths, ASK_LIMIT } from './ask-path.mjs';
@@ -79,13 +80,15 @@ export function report(state) {
   const planReview = { passed: planned.filter((entry) => entry.verdict === 'pass').length, waived: planned.filter((entry) => entry.verdict === 'waived').map(({ id, words, reason, findings }) => ({ node: id, words, reason, findings: (findings || []).map(wordsOf) })),
     remarks: { count: remarks.length, unanswered: remarks.filter((x) => !x.answer).length, forests: [...Map.groupBy(remarks, (x) => x.forest)].map(([forest, list]) => ({ forest, remarks: list.map(({ id, text, answer }) => ({ id, text, answer })) })) } };
   const asked = askedPaths(state);
-  const value = { forests, planReview, askedPaths: asked, late, joins, remoteRuns: readKind(state, 'remote').length };
+  const exempt = exemptList(readKind(state, 'exempt'));
+  const value = { forests, planReview, askedPaths: asked, ...(exempt.length ? { exempt } : {}), late, joins, remoteRuns: readKind(state, 'remote').length };
   writeJson(join(state, 'report.json'), value);
   const sum = (key) => [...forests.map((f) => f.critic), ...late].reduce((total, x) => total + x[key], 0);
   const cell = (text) => String(text ?? '').replace(/\|/g, '/');
   const lines = ['# Swarm train record', '',
     `${forests.length} forests, ${joins.length} joins, ${value.remoteRuns} remote runs. Findings: ${sum('findings')}, real ${sum('real')}, refuted ${sum('refuted')}, undecided ${sum('undecided')}.`, '',
     ...planReview.waived.map((w) => `- ${w.node} was built without a plan review. The owner: "${w.words}". Reason: ${w.reason}${w.findings.length ? `. The critic had found: ${w.findings.join('; ')}` : ''}`), '',
+    ...(exempt.length ? ['Named tests that need not fail without their change. Only root may record one: check any that you did not make.', '', '| Test | Reason | Recorded | Commit |', '|---|---|---|---|', ...exempt.map((x) => `| ${[x.test, x.reason, x.time, x.commit].map(cell).join(' | ')} |`), ''] : []),
     ...(asked.length ? ['Files outside the path lists. Correct the plan by them; more than ' + ASK_LIMIT + ' requests of one forest mean that its list is wrong.', '',
       '| Forest | File | Answer | Reason |', '|---|---|---|---|', ...asked.map((row) => `| ${[row.forest, row.path, row.granted ? 'granted' : `not granted: ${row.why}`, row.reason].map(cell).join(' | ')} |`), ''] : []),
     ...(remarks.length ? [`${remarks.length} remarks of the plan review, ${planReview.remarks.unanswered} without an answer:`, '', ...planReview.remarks.forests.flatMap(({ forest, remarks: list }) => [`- ${forest}: ${list.length}`, ...list.map((x) => `  - ${x.id}: ${x.text} Answer: ${x.answer || 'none'}`)]), ''] : []),

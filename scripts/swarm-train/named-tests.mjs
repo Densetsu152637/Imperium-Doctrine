@@ -37,16 +37,26 @@ export const namedStates = (named, reports, exempt = []) => {
     const now = told.filter((x) => sameHead(x.head, told.at(-1).head));
     const ran = later.filter((x) => sameHead(x.head, told.at(-1).head)).flatMap((x) => x.ran.map(plain));
     if (now.some((x) => x.result === 'failed')) return says('failed', 'fails');
-    if (!now.some((x) => x.result === 'passed' && ran.includes(plain(x.suite)))) return now.some((x) => x.result !== 'passed' && x.away) ? says('away', 'runs on another machine only') : says('not run', 'did not run in the join');
+    if (!now.some((x) => x.result === 'passed' && ran.includes(plain(x.suite)))) return now.some((x) => x.result !== 'passed' && x.away) ? says('away', 'runs on another machine only') : now.some((x) => x.result === 'passed') ? { ...says('not run', 'has a report that names no suite that ran'), misfit: true } : says('not run', 'did not run in the join');
     if (!guard || exempt.some((x) => x.id === id && x.reason?.trim() && x.at === rows.at(-1).at)) return says('passed');
     if (now.some((x) => x.withoutChange === 'passed')) return says('failed', 'passes also without the change it guards', true);
     return told.some((x) => x.withoutChange === 'failed') ? says('passed') : says('open', 'was not shown to fail without the change it guards', true);
   };
   return [...new Set(named.map((x) => x.id))].map((id) => judge(id, [id]));
 };
+/** Root's records as every account shows them. */
+export const exemptList = (list) => list.map(({ id, at, reason, recorded }) => ({ test: id, commit: at, reason, time: recorded }));
 /** What nobody may call finished. */
 export const lackingOf = (states) => states.filter((x) => ['open', 'failed', 'not run'].includes(x.state));
 export const namedFinding = (x) => ({ id: `test-${slug(x.id)}`, severity: x.state === 'away' ? 'low' : 'medium', where: x.name, scenario: `the named test ${x.name} ${x.why}`, fix: 'register the test with its suite, and make it pass, and fail without its change', test: x.id });
+/** A reply with the names of its suites for the ids of the prompt; `newSuites` gives the ids of those it did not list. */
+export const withNames = (reply, known) => {
+  const names = new Map([...Object.entries(known), ...(reply.newSuites || []).map((x) => [x.id, x.name])]);
+  const nameOf = (id) => names.get(id) || id;
+  const named = (list) => (list || []).map((x) => (x.suite ? { ...x, suite: nameOf(x.suite) } : x));
+  const each = (list) => [...new Set((list || []).map(nameOf))];
+  return { ...reply, ran: each(reply.ran), unproven: each(reply.unproven), suites: each([...reply.suites || [], ...(reply.newSuites || []).map((x) => x.id)]), failures: named(reply.failures), ...(reply.tests ? { tests: named(reply.tests) } : {}) };
+};
 /** A further reply of the same join: nothing an earlier one said is lost, and on the same head its results count on. */
 export const addReply = (old, reply, onSameHead) => {
   const both = (key) => [...new Map([...old[key] || [], ...reply[key] || []].map((x) => [JSON.stringify(x), x])).values()];

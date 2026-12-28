@@ -3,7 +3,8 @@
 // interruption, and what several runs of one train share. Every command takes --state <dir>, or --state-of <checkout>
 // with --run <name> for doctrine-swarm/<name> in the Git common folder.
 //   mark <kind> <id> --sha <sha> [--file <json>] [--mode m] [--branch b] [--worktree w] [--repo-name r] [--area a] [--security yes|no] [--guards yes|no]
-//        built needs a --file with an answer for the acceptance checks; join takes --unrun <suite>... for suites that may stay unproven
+//        built needs a --file with an answer for the acceptance checks; join takes --unrun <suite>... for suites that may stay unproven,
+//        and --known <id>=<suite>... for the ids its reply uses
 //   status --repo <checkout> --train <branch> [--name <repository>]    prints the `resume` argument of swarm-roadmap;
 //        a train over several repositories: --repos <name>=<checkout>,<name>=<checkout> --train <branch>
 //   contained --repo <checkout> --head <sha> --units id=sha,id=sha     which units the train holds, as Git says it
@@ -46,7 +47,7 @@ import { pathToFileURL } from 'node:url';
 import { askedPaths, askPath } from './swarm-train/ask-path.mjs';
 import { clean, releaseClaims, releaseTargets, take, takeTarget } from './swarm-train/hand-out.mjs';
 import { admit, closeReview, keepRemarks, launchScript, loadPlan, recordReview, reviewsOf, waiveReview } from './swarm-train/plan-review.mjs';
-import { addReply, namedRows, reportOf } from './swarm-train/named-tests.mjs';
+import { addReply, exemptList, namedRows, reportOf, withNames } from './swarm-train/named-tests.mjs';
 import { remarksOf } from './swarm-train/plan-kinds.mjs';
 import { report } from './swarm-train/report.mjs';
 import { ancestry, changedFiles, gitIn, logEvent, MOST_FILES, readJson, readKind, sameCommit, SHA, slug, stateFolder, writeJson } from './swarm-train/state.mjs';
@@ -72,6 +73,7 @@ export function mark({ state, kind, id, sha, file, mode, branch, worktree, runne
   const old = readJson(path);
   // Several mergers write one join after another, and what the first merged stays merged.
   if (kind === 'join') {
+    reply = withNames(reply, Object.fromEntries((more.known || []).map((entry) => [entry.slice(0, entry.indexOf('=')), entry.slice(entry.indexOf('=') + 1)])));
     const reports = [...old?.reports || [], reportOf(reply, sha, more.unrun || [])];
     if (old) reply = addReply(old, reply, sameCommit(old.sha, sha));
     reply.reports = reports;
@@ -123,7 +125,7 @@ export function exemptTest(state, id, { sha, reason, runner }) {
   const row = known.find((x) => x.id === id && sameCommit(x.at, sha));
   if (!row) throw new Error(`no builder or repair named the test ${id} in ${sha}`);
   mkdirSync(join(state, 'exempt'), { recursive: true });
-  writeJson(join(state, 'exempt', `${slug(id)}-${row.at.slice(0, 12)}.json`), { id, at: row.at, reason: reason.trim() });
+  writeJson(join(state, 'exempt', `${slug(id)}-${row.at.slice(0, 12)}.json`), { id, at: row.at, reason: reason.trim(), recorded: new Date().toISOString() });
 }
 
 const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -223,7 +225,9 @@ const COMMANDS = {
     const { resume, ...checked } = found || {};
     const earlier = after ? { state: resolve(after), ...earlierTrain(resolve(after), { ...options, nodes: loadPlan(source).nodes }) } : undefined;
     const copy = launchScript(state, source, { script, out, resume, earlier });
-    return { ...copy, ...(earlier ? { after: earlier.chain.map((link) => link.run), ...(earlier.gap ? { gap: earlier.gap } : {}) } : {}), ...(resume ? { resumed: { forests: Object.keys(resume.forests).length, findings: resume.findings.length }, ...checked } : {}) };
+    // Every such record of this run and of the trains below it, so that root sees one it did not make.
+    const exempt = [...(earlier?.chain || []).map((link) => link.state), state].flatMap((folder) => exemptList(readKind(folder, 'exempt')));
+    return { ...copy, ...(exempt.length ? { exempt } : {}), ...(earlier ? { after: earlier.chain.map((link) => link.run), ...(earlier.gap ? { gap: earlier.gap } : {}) } : {}), ...(resume ? { resumed: { forests: Object.keys(resume.forests).length, findings: resume.findings.length }, ...checked } : {}) };
   },
   admit: (state, [source], options) => admit(state, source, options),
   report: (state) => report(state),
@@ -239,7 +243,7 @@ function main(argv) {
     else {
       const key = rest[i].slice(2);
       const value = rest[++i];
-      options[key] = ['dir', 'unrun'].includes(key) ? [...options[key] || [], value] : value;
+      options[key] = ['dir', 'unrun', 'known'].includes(key) ? [...options[key] || [], value] : value;
     }
   }
   if (command === 'nodes') {
