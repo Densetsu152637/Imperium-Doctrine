@@ -787,7 +787,8 @@ const undoSteps = (groups) => {
   return steps
 }
 // Tests that passed and only miss their undo; three joins in a row without a word on any leave them to a repair.
-const proofDue = (train) => Boolean(train.head) && train.unshown < 3 && pendingUndos(train).some((x) => x.weak)
+// While a test of this head is red its repair comes first: a second run of the same head must not clear it by luck.
+const proofDue = (train) => Boolean(train.head) && train.unshown < 3 && !findings.some((x) => trains[x.repo] === train && x.source === 'join' && x.status === 'open' && !x.remote) && pendingUndos(train).some((x) => x.weak)
 const heardUndos = (repo, undos) => {
   const fit = (undos || []).filter((x) => /^[a-z\d-]+$/.test(x?.id || '') && x.unit && Array.isArray(x.tests) && Array.isArray(x.files) && typeof x.run === 'string' && !trains[repo].undos.some((y) => y.id === x.id))
   if (fit.length) Object.assign(trains[repo], { undos: [...trains[repo].undos, ...fit], unshown: 0 })
