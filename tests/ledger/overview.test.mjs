@@ -1,4 +1,5 @@
 // The status overview: what starts it, and that it names or counts every open item from the real lists.
+import '../sandbox-home.mjs'; // first: no test writes into the real home
 import { after, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

@@ -1,4 +1,5 @@
 // The recorded facts of pushes, each with the verdict strict rules must give, and how a remote is named in the log.
+import '../sandbox-home.mjs'; // first: no test writes into the real home
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { judgeUpdate, parseUpdates } from '../../scripts/push-watch/hook/rules.mjs';

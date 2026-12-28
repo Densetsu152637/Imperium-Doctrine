@@ -1,4 +1,5 @@
 // Grants, the size of the log, and the report.
+import '../sandbox-home.mjs'; // first: no test writes into the real home
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
