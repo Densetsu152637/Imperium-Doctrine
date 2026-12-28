@@ -268,4 +268,22 @@ describe('review findings', () => {
       assert.deepEqual(partsOf(`- add an export button\n\n${text}\n- add a search box`), [`add an export button ${flat}`, 'add a search box'], text);
     }
   });
+  test('a sentence that orders to wait, before a list, keeps the whole message one item', () => {
+    const two = 'backend:\n- add the cache\n\nfrontend:\n- remove the sidebar';
+    for (const message of [
+      `Don't start any of this yet.\n\n${two}`,
+      'Hold off on these until Monday:\n- add the cache\n- remove the sidebar',
+      `Not yet, please:\n\n${two}`,
+      `Please leave these for later.\n\n${two}`,
+    ]) assert.equal(partsOf(message), null, message);
+  });
+  test('a forbidding word inside a sentence does not stop the split', () => {
+    const message = 'with the mod that queues tasks so they don\'t get wasted, ensure that when parsing the following that they are saved as separate user requests. ' +
+      'These should also be applied to the app\n\nA few improvements:\n\nsettings modal:\n* make the text more compact\n* move the key to keyboard\n\n' +
+      'environment modal:\n* same colours as appearance\n* cannot select a mode\n\nsession:\n* show less output';
+    assert.deepEqual(partsOf(message)?.filter((p) => /^(settings modal|environment modal|session):/.test(p)), [
+      'settings modal: make the text more compact', 'settings modal: move the key to keyboard',
+      'environment modal: same colours as appearance', 'environment modal: cannot select a mode', 'session: show less output',
+    ]);
+  });
 });

@@ -37,9 +37,10 @@ const ANSWER = /^(?:(?:(?:yes|yeah|yep|no|nope|ok|okay|sure|agreed|correct|both|
 const STATEMENT = /^(?:we|i|it|they|the|this|that|he|she|there|our|my)\b/i;
 const WANTED = /\?|\b(?:should|must|need|want|broken|wrong|missing|fails?|crash(?:es)?|cannot|can't|doesn't|does not|don't|isn't|is not|too (?:big|small|slow|long|wide|narrow))\b/i;
 
-// A forbidding paragraph that introduces what follows may reach past one list: then nothing is split.
-const POINTS_AHEAD = /:(?:\*\*|__)?$|\b(?:these|the following)\b/im;
-const forbidsAhead = (lines) => FORBIDDEN.test(lines.join(' ')) && POINTS_AHEAD.test(lines.join('\n'));
+// A sentence before a list that begins with an order not to do, or not yet to do, may reach past it: nothing is split.
+const HELD_BACK = new RegExp(String.raw`(?:^|[.!?;:\u2013\u2014]|\s-)[\s*_#]*(?:(?:please|for now|but|and|so)\b,?\s*)*` +
+  String.raw`(?:do not|don['\u2019]?t|never|no(?:\s+[^\s.!?;:]+){0,5}?\s+yet|not (?:yet|now)|hold off|wait (?:with|until)|postpone|` +
+  String.raw`leave\b[^.!?;:]*?\b(?:alone|for later|for now)|skip|ignore|stop)\b`, 'i');
 // Below a blank line, lower case or a sentence about a thing that says what is wanted goes on with the point above.
 const goesOn = (line) => /^\p{Ll}/u.test(line) || (STATEMENT.test(line) && (WANTED.test(line) || /[.!]$/.test(line)));
 
@@ -108,7 +109,7 @@ function segments(entries) {
       // An indented line belongs to its point; an unindented one right after it and not as a new request, or between
       // two points when it reads as the rest of the first.
       const rest = !gap ? /^[a-z(]/.test(own) || !asksForWork(own)
-        : goesOn(own) && !looksLikeHeading(own) && !forbidsAhead([own]) && listResumes(i);
+        : goesOn(own) && !looksLikeHeading(own) && !HELD_BACK.test(own) && listResumes(i);
       if (!heading && (indent > point.indent || (list.open && rest))) {
         point.text.push(own);
         gap = false;
@@ -185,7 +186,8 @@ export function splitRequests(entries) {
   // A command keeps its arguments, and a code fence with no partner hides where the pasted text ends.
   if (!first || first.line.trim().startsWith('/') || kept.some((e) => !e.literal && FENCE.test(e.line))) return null;
   const found = segments(kept);
-  if (found.some((s) => forbidsAhead(s.para ?? s.lead))) return null;
+  const lastList = found.findLastIndex((s) => s.points);
+  if (found.slice(0, lastList + 1).some((s) => HELD_BACK.test((s.para ?? s.lead).join(' ')))) return null;
   const parts = [];
   let points = 0;
   for (const segment of found) {
