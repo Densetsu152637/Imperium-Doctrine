@@ -49,7 +49,7 @@ Doctrine's own CI (`.github/workflows/docs.yml`) is ready for the train: it runs
 
 ## build-folders
 
-`node scripts/build-folders.mjs --checkout <any checkout> [--worktree <path being retired>] [--delete]` lists the build folders agents made outside their worktrees; `--delete`, which only the retirement step gives, removes those that meet every condition in [build-folders](build-folders/README.md).
+`node scripts/build-folders.mjs --checkout <any checkout> [--worktree <path being retired>] [--delete]` lists the build folders agents made outside their worktrees; `--delete`, which the retirement step gives and, without asking, the [session-start sweep](../skills/worktrees/retirement.md), removes those that meet every condition in [build-folders](build-folders/README.md).
 
 ## tools-sync
 
