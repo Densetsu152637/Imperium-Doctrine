@@ -4,3 +4,4 @@ import('./markers.test.mjs');
 import('./ancestry.test.mjs');
 import('./named-tests.test.mjs');
 import('./undo.test.mjs');
+import('./launch.test.mjs');
