@@ -426,7 +426,7 @@ export function admitted(state, event) {
 const LARGEST = 480_000;
 /**
  * A copy of the workflow script that carries `nodes` and `planReview`: a large plan is too long to write into the call.
- * It holds what the engine decides from. Notes stay in the state folder, a scope that repeats the title is left out, and
+ * It holds what the engine decides from. Notes stay in the state folder, a brief that repeats the title is only marked, and
  * finished nodes keep only their id, and their paths when they are security nodes. What the caller passes as arguments goes before what the copy holds.
  * `resume` is what `status` proved for an interrupted run. `earlier` ({ state, bases, held }) makes the run a following
  * train: it starts from the joined heads of the earlier one, counts the forests in it as done and keeps their reviews.
@@ -451,7 +451,7 @@ export function launchScript(state, source, { script, out, resume, earlier }) {
     if (notes) { mkdirSync(join(state, 'note'), { recursive: true }); writeJson(join(state, 'note', `${slug(n.id)}.json`), { id: n.id, text: notes }); }
     // A node without a gate says so by having none.
     const { brief, gated, gate, ...rest } = n;
-    return { ...rest, ...(gated || gate ? { gated, gate } : {}), ...(brief === n.title ? {} : { brief }), ...(notes ? { noted: true } : {}) };
+    return { ...rest, ...(gated || gate ? { gated, gate } : {}), ...(brief === undefined ? {} : brief === n.title ? { titled: true } : { brief }), ...(notes ? { noted: true } : {}) };
   });
   const reviews = reviewsOf(state, plan).map(({ by, round, ...entry }) => entry);
   // A host starts only a child it may read, and the folder of this copy is one. The hash in the name binds both versions.
