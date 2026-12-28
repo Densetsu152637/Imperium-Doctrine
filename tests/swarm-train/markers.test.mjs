@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { mark as rawMark, nextJoin, remoteNews, renameSuite, status } from '../../scripts/swarm-train.mjs';
+import { lackingOf, namedStates } from '../../scripts/swarm-train/named-tests.mjs';
 import { earlierTrain, statusOfAll } from '../../scripts/swarm-train/status.mjs';
 import { clean, releaseClaims, releaseTargets, take, takeTarget } from '../../scripts/swarm-train/hand-out.mjs';
 import { demandOf, hooksOf, planNodes } from '../../scripts/swarm-train/plan-nodes.mjs';
@@ -55,7 +56,7 @@ test('status proves markers against Git and prints the resume argument', () => {
   mark({ state, kind: 'built', id: 'a', sha: a, mode: 'zerg' });
   mark({ state, kind: 'built', id: 'b', sha: b });
   mark({ state, kind: 'built', id: 'gone', sha: 'deadbeef' });
-  mark({ state, kind: 'review', id: 'a', sha: a, file: reply('ra', { findings: [finding, { ...finding, scenario: 'second' }, { ...finding, scenario: '' }], coveredAll: true }) });
+  mark({ state, kind: 'review', id: 'a', sha: a, file: reply('ra', { findings: [finding, { ...finding, scenario: 'second', needs: ['root'] }, { ...finding, scenario: '' }], coveredAll: true }) });
   mark({ state, kind: 'review', id: 'b', sha: b, file: reply('rb', { findings: [], coveredAll: false }) });
   mark({ state, kind: 'fixed', id: `critic-a-${a.slice(0, 7)}-1`, sha: head });
   mark({ state, kind: 'join', id: 'alpha-1', sha: head, file: reply('j', { status: 'done', merged: ['a'], compiles: true, ran: ['unit'], failures: [{ test: 'T', signature: 'boom', cause: 'c', forests: ['a'] }] }) });
@@ -72,6 +73,7 @@ test('status proves markers against Git and prints the resume argument', () => {
   assert.equal(found.resume.forests.b.merged, false);
   assert.equal(found.resume.forests.b.reviewed, false, 'a partial review is read again');
   assert.deepEqual(found.resume.findings.map((x) => x.id), [`critic-a-${a.slice(0, 7)}-2`, 'alpha-1-t'], 'fixed and refuted ones are closed, a red test stays');
+  assert.equal(found.resume.findings[0].needs, undefined, 'the word of a critic holds no repair back');
   const { audits, joins, compiles } = found.resume.trains.alpha;
   assert.deepEqual({ audits, joins, compiles, head: found.resume.trains.alpha.head }, { audits: { src: head }, joins: 1, compiles: true, head });
   assert.deepEqual(found.damaged, ['built/torn.json']);
@@ -1362,4 +1364,126 @@ test('a findings verdict that only calls the earlier blocks repaired adds no def
   const say = (answers) => recordReview(own, reply('or', { records: [{ batch, kind: 'part', part: 1, fixes: [], verdicts: [{ ...parts[0].nodes[0], verdict: 'findings', findings: [], answers }] }] }));
   const told = say([{ id: 'a B1', state: 'repaired', reason: 'item 2' }]);
   assert.deepEqual([told.blocks, told.passed], [[], 1]);
+});
+
+test('a line asked for in a file of another forest travels to the resume, and a line the merger added is read before the train counts as finished', () => {
+  const { own, ask } = askState('ask-line', [{ id: 'a', paths: ['src/a', 'docs'] }, { id: 'b', paths: ['src/b'] }]);
+  assert.equal(ask('b', 'docs/x.md', { line: '  See b. ' }).granted, false, 'a line gives no right to the file');
+  assert.throws(() => ask('b', 'docs/x.md', { line: 'one\ntwo' }), /one line/);
+  assert.equal(askedPaths(own)[0].line, 'See b.');
+  assert.match(ask('b', 'src/a/x.toml', { line: 'version = "1.0"' }).why, /belongs to a.*only for a line of documentation/);
+  assert.equal(askedPaths(own)[1].line, undefined);
+  mark({ state: own, kind: 'built', id: 'b', sha: b });
+  const now = () => status({ state: own, repo, train: 'swarm/x', name: 'alpha' }).resume;
+  assert.deepEqual(now().findings.map((x) => [x.id, x.line, x.needs]), [['path-b-1', 'See b.', ['a']], ['path-b-2', undefined, ['a']]]);
+  mark({ state: own, kind: 'join', id: 'alpha-1', sha: head, file: reply('ask-line-j', { status: 'done', merged: ['a'], compiles: true, ran: ['unit'], failures: [] }) });
+  mark({ state: own, kind: 'fixed', id: 'path-b-1', sha: head, security: 'no' });
+  mark({ state: own, kind: 'fixed', id: 'path-b-2', sha: head, security: 'no' });
+  assert.deepEqual([now().findings, now().trains.alpha.unread], [[], [head]]);
+  mark({ state: own, kind: 'finding', id: 'seam-alpha-all-1', sha: head, file: reply('ask-line-s', { findings: [], coveredAll: true }) });
+  assert.deepEqual(now().trains.alpha.unread, []);
+});
+
+test('an item that only hosted CI can show holds no following train back, by the words of the plan alone', () => {
+  const own = join(base, 'outside-next');
+  mark({ state: own, kind: 'built', id: 'a', sha: a, deps: '-', shares: '-', file: reply('outside-built', { acceptance: [{ check: 'CI green', pass: false }], needsProof: [] }) });
+  mark({ state: own, kind: 'review', id: 'a', sha: a, file: reply('outside-review', { findings: [], coveredAll: true }) });
+  mark({ state: own, kind: 'join', id: 'o-r-1', sha: head, 'repo-name': 'o/r', file: reply('outside-join', { status: 'done', merged: ['a'], ran: ['unit'], compiles: true, failures: [] }) });
+  const plan = (acceptance) => ({ repo, nodes: [{ id: 'a', acceptance }] });
+  assert.deepEqual(earlierTrain(own, plan(['CI green'])).held, ['a']);
+  assert.throws(() => earlierTrain(own, plan(['the parser works'])), /open findings: acceptance-a-1/);
+  assert.throws(() => earlierTrain(own, { repo }), /open findings: acceptance-a-1/);
+});
+
+test('a line the merger added stays unread when a later forest and a repair branch both hold it', () => {
+  const place = join(base, 'line-kept');
+  const own = join(place, 'state');
+  mkdirSync(join(place, 'repo'), { recursive: true });
+  const run = (...args) => execFileSync('git', ['-C', join(place, 'repo'), '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  const add = (file) => { writeFileSync(join(place, 'repo', file), file); run('add', file); run('commit', '-qm', file); return run('rev-parse', 'HEAD'); };
+  run('init', '-q', '-b', 'main');
+  add('base');
+  run('checkout', '-qb', 'node/a');
+  mark({ state: own, kind: 'built', id: 'a', sha: add('a') });
+  run('checkout', '-qb', 'swarm/x', 'main');
+  run('merge', '-q', '--no-ff', '-m', 'join a', 'node/a');
+  const line = add('x.md');
+  mark({ state: own, kind: 'join', id: 'alpha-1', sha: line, file: reply('line-kept-j', { status: 'done', merged: ['a'], compiles: true, ran: ['unit'], failures: [] }) });
+  mark({ state: own, kind: 'fixed', id: 'path-a-1', sha: line, security: 'no' });
+  const unread = () => status({ state: own, repo: join(place, 'repo'), train: 'swarm/x', name: 'alpha' }).resume.trains.alpha.unread;
+  assert.deepEqual(unread(), [line]);
+  run('checkout', '-qb', 'node/c');
+  mark({ state: own, kind: 'built', id: 'c', sha: add('c') });
+  run('checkout', '-qb', 'repair/swarm-x-1', 'swarm/x');
+  add('r');
+  assert.deepEqual(unread(), [line]);
+});
+
+test('a question of a repairer comes back with the resume until the item is fixed', () => {
+  const own = join(base, 'question');
+  mark({ state: own, kind: 'built', id: 'a', sha: a });
+  mark({ state: own, kind: 'review', id: 'a', sha: a, file: reply('question-r', { findings: [{ ...finding, question: { path: 'x', reason: 'said by a critic' } }], coveredAll: true }) });
+  const now = () => status({ state: own, repo, train: 'swarm/x', name: 'alpha' }).resume.findings.map((x) => [x.id, x.question]);
+  const id = `critic-a-${a.slice(0, 7)}-1`;
+  assert.deepEqual(now(), [[id, undefined]]);
+  assert.throws(() => mark({ state: own, kind: 'question', id, sha: a, file: reply('question-bad', { reason: 'r' }) }), /mark question needs/);
+  mark({ state: own, kind: 'question', id, sha: a, file: reply('question-q', { path: 'deny.toml', reason: 'the licence of x' }) });
+  assert.deepEqual(now(), [[id, { path: 'deny.toml', reason: 'the licence of x' }]]);
+  mark({ state: own, kind: 'fixed', id, sha: a });
+  assert.deepEqual(now(), []);
+});
+
+test('the compile repairs and contradictions of a merger survive its hand-over and a resume until they are read', () => {
+  const own = join(base, 'compile-fixes');
+  mark({ state: own, kind: 'built', id: 'a', sha: a });
+  const said = (name, more) => mark({ state: own, kind: 'join', id: 'alpha-1', sha: head, file: reply(`compile-${name}`, { merged: ['a'], compiles: true, ran: ['unit'], failures: [], ...more }) });
+  said('1', { status: 'partial', compileFixes: [head], findings: [finding] });
+  said('2', { status: 'done', compileFixes: [], findings: [{ ...finding, scenario: 'second' }] });
+  const now = () => status({ state: own, repo, train: 'swarm/x', name: 'alpha' }).resume;
+  assert.deepEqual(now().findings.map((x) => [x.id, x.source, x.scenario]), [['merge-alpha-1-1', 'merge', 'breaks'], ['merge-alpha-1-2', 'merge', 'second']]);
+  assert.deepEqual(now().trains.alpha.unread, [head]);
+  assert.deepEqual(now().trains.alpha.fixes.map((x) => [x.sha, x.security, Array.isArray(x.files)]), [[head, 'no', true]]);
+  mark({ state: own, kind: 'finding', id: 'seam-alpha-all-1', sha: head, file: reply('compile-seam', { findings: [], coveredAll: true }) });
+  assert.deepEqual(now().trains.alpha.unread, []);
+});
+
+test('named tests are owed until a join that compiled ran them, and come back with the resume', () => {
+  const own = join(base, 'named-tests');
+  const answers = { acceptance: [{ check: 'a works', pass: true }], needsProof: [] };
+  mark({ state: own, kind: 'built', id: 'a', sha: a, security: 'yes', file: reply('named-built', { ...answers, tests: [{ name: 't_a', item: 'a works' }] }) });
+  mark({ state: own, kind: 'built', id: 'b', sha: b, file: reply('named-none', { ...answers, tests: [] }) });
+  const now = () => status({ state: own, repo, train: 'swarm/x', name: 'alpha' }).resume;
+  assert.deepEqual(now().forests.a.tests, [{ id: 'a/t_a', name: 't_a', item: 'a works', at: a, guard: true }]);
+  assert.deepEqual(now().findings.map((x) => x.id), ['test-b'], 'none and no reason');
+  const said = (name, more) => mark({ state: own, kind: 'join', id: `alpha-${name}`, sha: head, file: reply(`named-${name}`, { status: 'done', merged: ['a'], compiles: true, ran: ['unit'], failures: [], ...more }) });
+  const owed = () => lackingOf(namedStates(now().trains.alpha.named, now().trains.alpha.reports)).map((x) => x.id);
+  said(1, { compiles: false, tests: [{ id: 'a/t_a', result: 'passed', suite: 'unit', withoutChange: 'failed' }] });
+  assert.deepEqual(owed(), ['a/t_a'], 'a head that does not compile ran nothing');
+  said(2, { tests: [{ id: 'a/t_a', result: 'not run' }] });
+  assert.deepEqual(owed(), ['a/t_a']);
+  said(3, { tests: [{ id: 'a/t_a', result: 'passed', suite: 'unit', withoutChange: 'passed' }] });
+  assert.deepEqual([owed(), now().findings.map((x) => x.id)], [['a/t_a'], ['test-a-t-a', 'test-b']], 'it has to fail without the change');
+  mark({ state: own, kind: 'fixed', id: 'test-a-t-a', sha: head, security: 'no', file: reply('named-fixed', { tests: [{ name: 't_a2', item: 'a works', replaces: 'a/t_a' }] }) });
+  assert.deepEqual(owed(), ['a/t_a', 'fix/t_a2'], 'the old one is owed too until its successor passed');
+  said(4, { tests: [{ id: 'fix/t_a2', result: 'passed', suite: 'unit', withoutChange: 'failed' }] });
+  assert.deepEqual(owed(), []);
+});
+
+test('two batches closed at the same moment are two batches', (t) => {
+  const now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  const own = join(base, 'one-moment');
+  const plan = savePlan('one-moment', [planNode('a'), planNode('b')]);
+  const batches = [1, 2, 3].map(() => closeReview(own, plan));
+  assert.equal(new Set(batches.map((x) => x.batch)).size, 3);
+  assert.deepEqual(batches[1].abandoned, [{ batch: batches[0].batch, nodes: ['a', 'b'] }]);
+  judge(own, batches[2]);
+  assert.deepEqual(judge(own, batches[0], { b: ['same words'], a: [remark('mild')] }).blocks.map((x) => x.forest), ['b']);
+  assert.match(readFileSync(join(own, 'plan-remarks.md'), 'utf8'), /- a: mild \(from an earlier batch\)/);
+  // A state folder of 0.24.0 keeps its batch: an id is only ever compared, never ordered.
+  const path = join(own, 'planned', 'a.json');
+  const old = JSON.parse(readFileSync(path, 'utf8'));
+  writeFileSync(path, JSON.stringify({ ...old, batch: 'abcdef012345', verdict: 'waiting', needs: ['part'], findings: [] }));
+  const later = closeReview(own, plan, { only: 'a' });
+  assert.deepEqual(later.abandoned, [{ batch: 'abcdef012345', nodes: ['a'] }]);
 });

@@ -2,6 +2,27 @@
 
 Earlier releases appear in [CHANGELOG-0.23.md](CHANGELOG-0.23.md).
 
+### 0.24.1
+
+For users, in short: a swarm train or zerg no longer spends repairs on what only hosted CI, another machine or a person can show, and says for each open entry who has to act.
+
+#### Changed
+
+- **What a run cannot show no longer keeps it from ending.** An acceptance item that begins with `remote:` or `manual:`, or is only "CI green", is listed for every built forest, starts no repair and does not count as open work. Only the text of the plan makes it such an item. A finding of a critic about the code behind it is repaired like any other.
+- **Each entry of `open` has a `standing`:** `unrepaired`, `repaired` (no later run has shown it), `root`, `remote` or `manual`.
+- **One line of documentation for a file of another forest needs no repair of its own.** A builder asks with `ask --line`, and the join adds all such lines in one commit. The path decides: Markdown files of the documentation, changelogs and READMEs, never one that may instruct an agent. A critic reads the commit, and an auditor does when a security forest owns the file. Every other line, versions and list entries too, stays refused and is repaired as before.
+- **A join takes in the integration branch when it has moved,** before its suites run, and names the commit in `baseMerged`. A following train stands on a fixed commit and does not.
+- **A file that only root changes becomes a question.** `questions` in the result lists the file and the change, also when a repair meets it and after a resume. Builders, repairers and mergers are told not to work around it, for example with an own copy of a package.
+- **Only the join of a swarm or zerg takes a hardware lock and compiles.** Builders, repairers, critics, auditors, verifiers and the small command agents take none and start no compile, build, test suite or benchmark. They name every open check and every new or changed test with the acceptance item it proves, or say why there is none, and the join runs them on the exact head; for builders this replaces a local proof and seeing the test fail first. `builds.mode: 'pool'` now lends its folder to the join. A single forest outside a train keeps its rules.
+- **A new test counts only when the join saw it run.** The join reports each named test with its result. One without a pass, or whose suite did not run, is a finding and stays owed, also over a resume, and no following train starts on it. One rule in `scripts/swarm-train/named-tests.mjs` decides this for the workflow and for `status`, from records that nothing overwrites; a second reply to one join no longer hides a red test of the first. For security code the join also shows once that the test fails without the change it guards. This holds for a security forest or repair, a change at a security boundary, every test that takes the place of such a one, and in doubt. When a verifier holds that such a test rightly passes without its change, root decides and may record that with `swarm-train.mjs exempt`. The result, `report` and `launch` list every such record. A merger names suites by the short ids of its prompt, so no wording has to match; a report that names no suite that ran is asked for once more, without another run of the suites, and never starts a repair. Critics judge by reading whether each acceptance item has a test, and whether that test is named, registered and able to fail.
+- **One merger makes the train compile.** It repairs the compile errors itself, without repair agents or branches, and one successor goes on where it hands back. It may weaken no test, and a contradiction between two forests becomes a finding. The seam critic reads its commits.
+- **No agent of a run waits.** A join whose lease is refused hands back at once and is asked again when another agent ends; when nothing else is left, the run pauses after three refusals. The agents that listened for the other runs of a zerg are gone. A run that has nothing left to do until another run ends now pauses and names the forests, and root starts it again.
+- Folders in the call may end in a slash. The launch page says what "without exact paths" means, which keys of a check are read, and that the child script lies in the state folder.
+
+#### Fixed
+
+- **The research orchestration loads under Ratio 0.12.** That version allows `eval.script_tool` only in a test block, so the strict research tools are scripted there.
+
 ### 0.24.0
 
 For users, in short:
