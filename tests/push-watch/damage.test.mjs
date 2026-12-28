@@ -15,15 +15,28 @@ function icacls(...args) {
   assert.equal(done.status, 0, done.stdout + done.stderr);
 }
 
-/** Take away the right to read a file or folder. */
-function denyAccess({ giveBack }, target) {
+/**
+ * Take away the right to read a file or folder. False, with the test marked skipped, where Windows reads it anyway, as for
+ * an elevated administrator on a hosted runner: decided by trying. Everywhere else a denial that does not hold fails.
+ */
+function denyAccess(t, { giveBack }, target) {
   const mode = fs.statSync(target).mode;
   const user = os.userInfo().username;
   if (onWindows) icacls(target, '/deny', `${user}:${fs.statSync(target).isDirectory() ? '(OI)(CI)' : ''}(RX)`);
   else fs.chmodSync(target, 0);
   giveBack.push(() => (onWindows ? icacls(target, '/remove:d', user) : fs.chmodSync(target, mode)));
   const read = () => (fs.statSync(target).isDirectory() ? fs.readdirSync(target) : fs.readFileSync(target));
+  if (onWindows) {
+    try {
+      read();
+      t.skip(`Windows still reads ${path.basename(target)} despite the deny entry (an elevated account): the denial cannot be produced here`);
+      return false;
+    } catch {
+      return true;
+    }
+  }
   assert.throws(read, 'the access is really denied');
+  return true;
 }
 
 function scene(t) {
@@ -55,14 +68,14 @@ function gitStillWorks({ box, project }, name) {
 describe('Git works for everyone', { skip: tooOld }, () => {
   test('when the plugin data folder may not be read', { skip: readsAnything }, (t) => {
     const place = scene(t);
-    denyAccess(place, place.box.data);
+    if (!denyAccess(t, place, place.box.data)) return;
     gitStillWorks(place, 'data folder');
     assert.match(place.box.cli('status').stdout, /installed: yes[^]*hook files: missing or of another version/);
   });
 
   test('when no file of the watch may be read', { skip: readsAnything }, (t) => {
     const place = scene(t);
-    for (const file of place.files) denyAccess(place, file);
+    for (const file of place.files) if (!denyAccess(t, place, file)) return;
     gitStillWorks(place, 'files');
   });
 
@@ -86,7 +99,7 @@ describe('Git works for everyone', { skip: tooOld }, () => {
   test('undo takes the entry out even when the data folder may not be read, and names what is left', { skip: readsAnything }, (t) => {
     const place = scene(t);
     const { box } = place;
-    denyAccess(place, box.data);
+    if (!denyAccess(t, place, box.data)) return;
     const undone = box.cli('undo');
     assert.equal(undone.status, 1);
     assert.match(undone.stdout, /the entry is out of/);
