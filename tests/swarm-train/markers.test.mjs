@@ -1465,6 +1465,6 @@ test('named tests are owed until a join that compiled ran them, and come back wi
   assert.deepEqual([owed(), now().findings.map((x) => x.id)], [['a/t_a'], ['test-a-t-a', 'test-b']], 'it has to fail without the change');
   mark({ state: own, kind: 'fixed', id: 'test-a-t-a', sha: head, security: 'no', file: reply('named-fixed', { tests: [{ name: 't_a2', item: 'a works', replaces: 'a/t_a' }] }) });
   assert.deepEqual(owed(), ['a/t_a', 'fix/t_a2'], 'the old one is owed too until its successor passed');
-  said(4, { tests: [{ id: 'fix/t_a2', result: 'passed', suite: 'unit' }] });
+  said(4, { tests: [{ id: 'fix/t_a2', result: 'passed', suite: 'unit', withoutChange: 'failed' }] });
   assert.deepEqual(owed(), []);
 });
