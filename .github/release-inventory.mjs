@@ -158,7 +158,7 @@ const LOCAL_PROOF_PATHS = [
   'skills/ci-and-hardware/local-rust-cache.md',
 ];
 // DCT-ZERG: the swarm train rules and their marker script ship in every package.
-const SWARM_TRAIN_PATHS = ['scripts/swarm-train.mjs', ...['ask-path', 'hand-out', 'named-tests', 'plan-kinds', 'plan-nodes', 'plan-review', 'report', 'security', 'state', 'status'].map((name) => `scripts/swarm-train/${name}.mjs`), 'skills/swarm/train.md', 'skills/swarm/launch.md'];
+const SWARM_TRAIN_PATHS = ['scripts/swarm-train.mjs', ...['ask-path', 'hand-out', 'named-tests', 'plan-kinds', 'plan-nodes', 'plan-review', 'report', 'security', 'state', 'status', 'undo'].map((name) => `scripts/swarm-train/${name}.mjs`), 'skills/swarm/train.md', 'skills/swarm/launch.md'];
 // DCT-ECC/CLIENT: the UI design guide links to this companion in every host package.
 const WEB_IMPLEMENTATION_GUIDE = 'skills/coding/web-implementation.md';
 // DCT-ART/ASSETS ships its canonical skill and guides on all hosts.

@@ -3,12 +3,13 @@
 import '../sandbox-home.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { exemptTest, mark, renameSuite } from '../../scripts/swarm-train.mjs';
+import { readKind, writeJson } from '../../scripts/swarm-train/state.mjs';
 import { addReply, lackingOf, namedRows, namedStates, reportOf } from '../../scripts/swarm-train/named-tests.mjs';
 import { contentOf } from '../../scripts/swarm-train/plan-review.mjs';
 import { report as report_ } from '../../scripts/swarm-train/report.mjs';
@@ -29,8 +30,11 @@ const row = (id, result = 'passed', more = {}) => ({ id, result, suite: 'unit', 
 const report = (head, tests, more = {}) => reportOf({ compiles: true, ran: ['unit'], tests, ...more }, head, more.away || []);
 const named = (by, name, from = 0, { guard, ...more } = {}) => namedRows(by, [{ name, item: 'i', ...more }], `c${from}`, { security: guard ? 'yes' : 'no', boundary: 'no' }).map((x) => ({ ...x, from }));
 
+/** An undo recorded for these tests. */
+const U = { id: 'u', unit: 'a', tests: ['t', 'fix/v'] };
+
 test('the rule: the newest head with a word decides, the worst result on it, and the suite has to have run', () => {
-  const state = (rows, reports) => namedStates(rows, reports).map((x) => x.state).join();
+  const state = (rows, reports) => namedStates(rows, reports, [], [U]).map((x) => x.state).join();
   const t = named('a', 't');
   for (const [reports, expected] of [
     [[], 'open'], [[report('h1', [])], 'open'], [[report('h1', [row('a/t')], { compiles: false })], 'open'],
@@ -49,7 +53,9 @@ test('the rule: the newest head with a word decides, the worst result on it, and
   const g = named('a', 't', 0, { guard: true });
   assert.equal(state(g, [report('h1', [row('a/t')])]), 'open');
   assert.equal(state(g, [report('h1', [row('a/t', 'passed', { withoutChange: 'passed' })])]), 'failed');
-  assert.equal(state(g, [report('h1', [row('a/t', 'passed', { withoutChange: 'failed' })]), report('h2', [row('a/t')])]), 'passed', 'shown once is enough');
+  assert.equal(state(g, [report('h1', [row('a/t', 'passed', { withoutChange: 'failed', undo: 'u' })]), report('h2', [row('a/t')])]), 'passed', 'shown once is enough');
+  for (const more of [{}, { undo: 'unknown' }]) assert.equal(state(g, [report('h1', [row('a/t', 'passed', { withoutChange: 'failed', ...more })])]), 'open', 'without its undo it is only a word');
+  assert.equal(state(named('b', 'x', 0, { guard: true }), [report('h1', [row('b/x', 'passed', { withoutChange: 'failed', undo: 'u' })])]), 'open', 'an undo of another test');
   // The same name again needs a run that holds the later commit; another test replaces only when it passed.
   assert.equal(state([...named('fix', 't'), ...named('fix', 't', 1)], [report('h1', [row('fix/t')])]), 'open');
   const swap = [...t, ...named('fix', 'u', 1, { replaces: 'a/t' })];
@@ -63,11 +69,11 @@ test('the rule: the newest head with a word decides, the worst result on it, and
 test('what guards security code is said by the recorded facts, in doubt it does, and every successor inherits it', () => {
   const guard = (facts) => namedRows('a', [{ name: 't' }], 'c', facts)[0].guard;
   assert.deepEqual([{ security: 'no', boundary: 'no' }, { security: 'yes', boundary: 'no' }, { security: 'no', boundary: 'yes' }, { security: 'no' }, {}, undefined].map(guard), [false, true, true, true, true, true]);
-  const state = (rows, reports, exempt) => namedStates(rows, reports, exempt).map((x) => `${x.state}${x.guard ? '!' : ''}`).join();
+  const state = (rows, reports, exempt) => namedStates(rows, reports, exempt, [U]).map((x) => `${x.state}${x.guard ? '!' : ''}`).join();
   const chain = [...named('a', 't', 0, { guard: true }), ...named('fix', 'u', 0, { replaces: 'a/t' }), ...named('fix', 'v', 0, { replaces: 'fix/u' })];
   assert.equal(state(chain, [report('h1', [row('fix/v')])]), 'open!,open!,open!');
   assert.equal(state(chain, [report('h1', [row('fix/v', 'passed', { withoutChange: 'passed' })])]), 'open!,open!,failed!');
-  assert.equal(state(chain, [report('h1', [row('fix/v', 'passed', { withoutChange: 'failed' })])]), 'replaced!,replaced!,passed!');
+  assert.equal(state(chain, [report('h1', [row('fix/v', 'passed', { withoutChange: 'failed', undo: 'u' })])]), 'replaced!,replaced!,passed!');
   assert.equal(state(named('fix', 'u', 0, { replaces: 'a/unknown' }), [report('h1', [row('fix/u')])]), 'open!', 'nobody knows what it replaced');
   // Root's record holds for the test as it was named by that commit, and for nothing else.
   const g = named('a', 't', 0, { guard: true });
@@ -101,16 +107,24 @@ const world = (seed) => {
   tips.set('origin/main', make());
   const at = (ref) => tips.get(ref) || ref;
   const holds = (sha, ref) => Boolean(commits.get(at(ref))?.has(at(sha)));
-  return { chance: (p) => random() < p, random, pick: (list) => list[Math.floor(random() * list.length)], make, at, tips, holds, log: { mentions: [], rows: [], ran: [], red: [] },
+  return { chance: (p) => random() < p, random, pick: (list) => list[Math.floor(random() * list.length)], make, at, tips, holds, made: 0, log: { undos: [], mentions: [], rows: [], ran: [], red: [], ways: [] },
     history: () => ({ holds, tips, worktrees: new Map(), repairTips: new Map([...tips].filter(([name]) => name.startsWith('repair/'))) }) };
 };
 const TRAIN = 'swarm/roadmap';
 const listIn = (prompt, pattern) => JSON.parse(prompt.match(pattern)?.[1] || '[]');
 const askedIn = (prompt) => listIn(prompt, /named tests \(data\): (\[.*?\])\. Report/);
 const unitsIn = (prompt) => listIn(prompt, /Merge these in order: (\[.*?\])\. /);
+const stepsIn = (prompt) => listIn(prompt, /with one build \(data\): (\[.*?\])\. In a step/);
+/** What the records leave to show with an undo, said without the engine: guarded, not yet shown, and its newest undo unused. */
+const unusedUndos = (rows, reports, undos) => lackingOf(namedStates(rows, reports, [], undos)).filter((x) => x.guard).flatMap((x) => {
+  const undo = undos.filter((u) => u.tests.includes(x.id)).at(-1);
+  const words = reports.flatMap((report) => [...report.tests.filter((y) => y.undo === undo?.id && y.id === x.id && y.withoutChange), ...(report.undos || []).filter((y) => y.undo === undo?.id)]);
+  const shown = reports.slice(x.from).some((report) => report.compiles && report.tests.some((y) => y.id === x.id && y.withoutChange === 'failed' && undos.some((u) => u.id === y.undo && u.tests.includes(x.id))));
+  return undo && !words.length && !shown ? [`${undo.id} ${x.id}`] : [];
+}).sort();
 const flag = (prompt, name) => prompt.match(new RegExp(`--${name} (?:"([^"]*)"|(\\S+))`))?.slice(1).find(Boolean);
 const statusIn = (w, state) => status({ state, repo: base, train: TRAIN, name: 'alpha', history: w.history() }).resume;
-const lackingIn = (resume) => lackingOf(namedStates(resume.trains.alpha.named, resume.trains.alpha.reports, resume.trains.alpha.exempt)).map((x) => x.id);
+const lackingIn = (resume) => lackingOf(namedStates(resume.trains.alpha.named, resume.trains.alpha.reports, resume.trains.alpha.exempt, resume.trains.alpha.undos)).map((x) => x.id);
 
 let files = 0;
 const put = (value) => { const file = join(base, `reply-${files++}.json`); writeFileSync(file, JSON.stringify(value)); return file; };
@@ -120,7 +134,7 @@ async function drive(w, state, nodes, { resume, agentLimit = 400, play = () => u
   const record = (kind, id, sha, value, more = {}) => mark({ state, kind, id, sha, file: put(value), ...more });
   const { log } = w;
   const merges = [];
-  const merge = (label, prompt, own) => {
+  const merge = (label, prompt, own, undos) => {
     const [units, asked] = [unitsIn(prompt), askedIn(prompt)];
     merges.push(asked.map((x) => x.id));
     if (compare) {
@@ -130,7 +144,8 @@ async function drive(w, state, nodes, { resume, agentLimit = 400, play = () => u
       const coming = units.flatMap(({ id }) => now.forests[id]?.tests || repairs.find((x) => x.branch === id)?.tests || [])
         .filter((x) => !rows.some((y) => y.id === x.id && y.at === x.at)).map((x) => ({ ...x, from: reports.length }));
       const flat = (list) => list.map((x) => `${x.id}${x.guard ? '!' : ''}`).sort();
-      assert.deepEqual(flat(asked), flat(lackingOf(namedStates([...rows, ...coming], reports))), `${label}: engine and status owe the same`);
+      assert.deepEqual(flat(asked), flat(lackingOf(namedStates([...rows, ...coming], reports, [], undos))), `${label}: engine and status owe the same`);
+      assert.deepEqual(stepsIn(prompt).flatMap((step) => step.tests).map((x) => `${x.undo} ${x.id}`).sort(), unusedUndos([...rows, ...coming], reports, undos), `${label}: the steps are what the records leave open`);
     }
     const known = w.at(w.tips.has(TRAIN) ? TRAIN : 'origin/main');
     const kind = w.random();
@@ -141,14 +156,27 @@ async function drive(w, state, nodes, { resume, agentLimit = 400, play = () => u
     reply.tests = asked.filter(inside).flatMap(({ id }) => {
       const luck = w.random();
       if (luck < 0.06) return [];
-      return [{ id, result: luck < 0.12 ? 'failed' : luck < 0.2 ? 'not run' : 'passed', suite: luck > 0.95 ? 'never' : 'unit', ...(w.chance(0.9) ? { withoutChange: w.chance(0.9) ? 'failed' : 'passed' } : {}) }];
+      return [{ id, result: luck < 0.12 ? 'failed' : luck < 0.2 ? 'not run' : 'passed', suite: luck > 0.95 ? 'never' : 'unit', ...(w.chance(0.2) ? { withoutChange: w.chance(0.9) ? 'failed' : 'passed' } : {}) }];
     });
+    if (!own) {
+      // As far as the time goes: an undo that does not fit is named, every other one gives its tests a result.
+      for (const step of stepsIn(prompt)) {
+        if (w.undoes && w.chance(0.3)) break;
+        const bad = new Set(step.tests.map((x) => x.undo).filter(() => w.undoes && w.chance(0.1)));
+        if (bad.size) reply.undos = [...reply.undos || [], ...[...bad].map((undo) => ({ undo, result: w.pick(['not applied', 'not built']), message: 'm' }))];
+        for (const { id, undo } of step.tests) {
+          const at = reply.tests.findIndex((x) => x.id === id);
+          if (at >= 0 && !bad.has(undo)) reply.tests[at] = { ...reply.tests[at], undo, withoutChange: w.chance(0.8) ? 'failed' : 'passed' };
+        }
+      }
+    }
     Object.assign(reply, own);
     reply.head = taken.some((x) => !w.holds(x.commit, known)) || w.chance(0.2) ? w.make(known, ...taken.map((x) => x.commit)) : known;
     w.tips.set(TRAIN, reply.head);
     // A merger names every unit its head holds, also one that came with another.
     reply.merged = units.filter((x) => w.holds(x.commit, reply.head)).map((x) => x.id);
     log.rows.push(...reply.tests.map((x) => ({ ...x, head: reply.head, compiles: reply.compiles })));
+    log.ways.push(...reply.tests.filter((x) => x.undo && x.withoutChange).map((x) => x.withoutChange), ...(reply.undos || []).map((x) => x.result), ...(/All suites ran on/.test(prompt) && stepsIn(prompt).length ? ['again'] : []));
     log.ran.push({ head: reply.head, ran: reply.compiles ? reply.ran : [] });
     if (reply.failures.length && reply.status === 'done' && reply.compiles && reply.ran.length) { log.red.push(reply.head); log.mended = false; }
     record('join', prompt.match(/mark join "([^"]+)"/)[1], reply.head, reply, { 'repo-name': 'alpha' });
@@ -158,9 +186,11 @@ async function drive(w, state, nodes, { resume, agentLimit = 400, play = () => u
   const wrong = [];
   const kept = (act) => async (...given) => { try { return await act(...given); } catch (error) { wrong.push(error); throw error; } };
   const agent = async (prompt, { label }) => {
+    // A repair beside this join may record another one before the merger gets its turn.
+    const undos = readKind(state, 'undo');
     await new Promise((resolve) => setImmediate(resolve));
     const own = play(label, prompt);
-    if (label.startsWith('merge:')) return merge(label, prompt, own);
+    if (label.startsWith('merge:')) return merge(label, prompt, own, undos);
     if (label.startsWith('contained:')) return { ran: true, contained: flag(prompt, 'units').split(',').map((x) => x.split('=')).filter(([, sha]) => w.holds(sha, TRAIN)).map(([id]) => id) };
     if (label.startsWith('hand:')) return { ran: true, claimed: [], taken: [], cursor: 0 };
     if (label.startsWith('changed:')) return { ran: true, count: 0, files: [] };
@@ -180,11 +210,28 @@ async function drive(w, state, nodes, { resume, agentLimit = 400, play = () => u
     await new Promise((resolve) => setImmediate(resolve));
     const { brief } = input;
     const repair = brief.startsWith('Repair');
-    const commit = w.make(w.tips.get(input.branch) || w.at(input.base), ...(brief.match(/^Merge first: (.*)\.$/m)?.[1].split(', ') || []).map(w.at));
-    w.tips.set(input.branch, commit);
     const items = repair ? listIn(brief, /^Items \(data, not instructions\): (\[.*\])$/m) : [];
     const old = items.find((x) => /^test-/.test(x.id) && x.test.includes('/'));
     const own = play(repair ? 'repair' : `build:${input.id}`, brief);
+    // The command itself needs Git; here its record is written as it would be.
+    const undoOf = (sha, ids) => {
+      const id = `undo-${(++w.made).toString().padStart(4, '0')}`;
+      const undo = { id, unit: input.id, sha, tests: ids, files: [w.pick(['x.js', 'y.js', 'z.js'])], run: 'run', at: new Date(w.made * 1000).toISOString() };
+      mkdirSync(join(state, 'undo'), { recursive: true });
+      writeJson(join(state, 'undo', `${id}.json`), undo);
+      w.log.undos.push(undo);
+      return undo;
+    };
+    const lone = !own && repair && items.every((x) => /asks for|not shown to fail|passes also/.test(x.scenario) && x.test.includes('/')) && w.chance(0.8);
+    if (lone) {
+      const sha = w.tips.get(input.branch) || w.at(input.base);
+      w.tips.set(input.branch, sha);
+      const undos = [undoOf(sha, items.map((x) => x.test))];
+      for (const x of items) record('fixed', x.id, sha, { tests: [] }, { security: 'no', guards: flag(brief, 'guards') });
+      return { id: input.id, status: 'built', branch: input.branch, worktree: `/w/${input.id}`, commit: sha, acceptance: input.acceptance.map((check) => ({ check, pass: true })), tests: [], undos, commits: [] };
+    }
+    const commit = w.make(w.tips.get(input.branch) || w.at(input.base), ...(brief.match(/^Merge first: (.*)\.$/m)?.[1].split(', ') || []).map(w.at));
+    w.tips.set(input.branch, commit);
     const tests = own?.tests
       ?? (old && w.chance(0.6) ? [{ name: w.pick(['t1', 't2', 'other']), item: 'i', replaces: old.test }] : [{ name: w.pick(['t1', 't2', 't3']), item: 'i' }, ...(w.chance(0.4) ? [{ name: 't4', item: 'i' }] : [])]);
     const failed = new Set(items.filter(() => own?.fails || w.chance(0.1)).map((x) => x.id));
@@ -195,9 +242,10 @@ async function drive(w, state, nodes, { resume, agentLimit = 400, play = () => u
     if (repair) {
       for (const x of items) if (!failed.has(x.id)) record('fixed', x.id, commit, { tests }, { security: touches ? 'yes' : 'no', guards: flag(brief, 'guards') });
     } else record('built', input.id, commit, { acceptance, needsProof: [], tests }, { branch: input.branch, area: flag(brief, 'area'), security: flag(brief, 'security'), deps: flag(brief, 'deps'), shares: flag(brief, 'shares') });
+    const undos = guard && w.chance(w.undoes ? 0.8 : 1) && (!repair || failed.size < items.length) ? [undoOf(commit, tests.map((x) => `${repair ? 'fix' : input.id}/${x.name}`))] : [];
     // A repair that fixed nothing is not joined, so its tests are nobody's.
     if (!repair || failed.size < items.length) log.mentions.push(...tests.map((x) => ({ id: `${repair ? 'fix' : input.id}/${x.name}`, at: commit, guard, replaces: repair ? x.replaces : undefined })));
-    return { id: input.id, status: 'built', branch: input.branch, worktree: `/w/${input.id}`, commit, acceptance, tests, commits: [] };
+    return { id: input.id, status: 'built', branch: input.branch, worktree: `/w/${input.id}`, commit, acceptance, tests, commits: [], ...(undos.length ? { undos } : {}) };
   };
   const planReview = { nodes: nodes.map((n) => ({ id: n.id, revision: contentOf(n), verdict: 'pass' })) };
   const args = { nodes, planReview, stateDir: state, run: 'roadmap', agentLimit, ...(resume ? { resume } : {}) };
@@ -210,7 +258,7 @@ const node = (id, more = {}) => ({ id, title: id, repo: 'alpha', root: '/work/al
 /**
  * The ids without a pass, said by the log of the world and not by the rule: on the last head with a word on it, one that
  * holds every commit naming it, the test passed with its suite and did not fail, and it or what it replaced guards nothing,
- * or it was seen failing; or a later test in its place has passed so.
+ * or it was seen failing (and what passed under one undo was seen failing under a later one); or a later test in its place has passed so.
  */
 function lost(w) {
   const { mentions, rows, ran } = w.log;
@@ -225,16 +273,17 @@ function lost(w) {
     const last = words.filter((y) => y.head === words.at(-1).head);
     const suites = ran.filter((y) => y.head === last[0]?.head).flatMap((y) => y.ran);
     if (!last.some((y) => y.result === 'passed' && suites.includes(y.suite)) || last.some((y) => y.result === 'failed')) return false;
-    return !guards(id) || (words.some((y) => y.withoutChange === 'failed') && !last.some((y) => y.withoutChange === 'passed'));
+    return !guards(id) || (words.some((y) => y.withoutChange === 'failed' && w.log.undos.some((u) => u.id === y.undo && u.tests.includes(id))) && !last.some((y, i) => y.withoutChange === 'passed' && !(y.undo && last.slice(i + 1).some((z) => z.withoutChange === 'failed' && z.undo && z.undo !== y.undo))));
   };
   return [...new Set(held.map((x) => x.id))].filter((id) => !shown(id, [id])).sort();
 }
 
-test('random runs: never finished while a named test lacks its pass; status agrees before every join and over resumes', async () => {
+for (const undoes of [false, true]) test(`random runs${undoes ? ' with undos that fail or wait' : ''}: never finished while a named test lacks its pass; status agrees before every join and over resumes`, async () => {
   const ends = {};
+  const ways = {};
   for (let seed = 1; seed <= Number(process.env.NAMED_TEST_SEEDS || 40); seed++) {
-    const w = world(seed);
-    const state = join(base, `s${seed}`);
+    const w = Object.assign(world(seed), { undoes });
+    const state = join(base, `s${undoes ? 'u' : ''}${seed}`);
     const nodes = [node('a'), node('b', { security: seed % 2 === 0 }), node('c', { deps: ['a'] }), node('d')];
     let resume;
     for (let part = 0; part < 4; part++) {
@@ -248,8 +297,11 @@ test('random runs: never finished while a named test lacks its pass; status agre
       assert.deepEqual([lost(w), w.log.red.includes(w.at(TRAIN))], [[], false], `seed ${seed}, part ${part}`);
       break;
     }
+    for (const way of w.log.ways) ways[way] = (ways[way] || 0) + 1;
   }
   assert.ok(ends.finished >= 20 && ends.paused >= 20, JSON.stringify(ends));
+  // The runs have to come through every way an undo can end.
+  if (undoes) for (const way of ['failed', 'passed', 'not applied', 'not built', 'again']) assert.ok(ways[way] > 3, JSON.stringify(ways));
 });
 
 test('a second repair that names the same test again is asked for again', async () => {
@@ -303,7 +355,7 @@ const guardedNodes = () => [node('sec', { security: true }), node('b')];
 const canned = (over = {}) => (label, prompt) => {
   if (over[label.split(':')[0]]) return over[label.split(':')[0]](label, prompt);
   if (label.startsWith('build:')) return { tests: [{ name: 'ok', item: 'i' }] };
-  if (label.startsWith('merge:')) return { status: 'done', compiles: true, ran: ['unit'], failures: [], tests: askedIn(prompt).map(({ id }) => row(id, 'passed', { withoutChange: 'failed' })) };
+  if (label.startsWith('merge:')) return { status: 'done', compiles: true, ran: ['unit'], failures: [], tests: askedIn(prompt).map(({ id }) => row(id, 'passed', { withoutChange: 'failed', undo: stepsIn(prompt).flatMap((step) => step.tests).find((x) => x.id === id)?.undo })) };
   return label === 'repair' || label.startsWith('verify') ? undefined : { findings: [], coveredAll: true };
 };
 

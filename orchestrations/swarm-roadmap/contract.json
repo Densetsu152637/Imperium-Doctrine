@@ -103,6 +103,7 @@
       "maxWriters": { "type": "integer", "description": "explicit owner concurrency limit across repos" },
       "shareLimit": { "type": "number", "description": "how many forests may write one file at once (default 3)" },
       "slots": { "type": "integer", "description": "agents at once on this host, default 16" },
+      "proofMinutes": { "type": "number", "description": "how long one join takes changes out to see guarded tests fail, default 20; the next join does the rest" },
       "agentLimit": { "type": "integer", "description": "agents after which a run returns paused, default 900" },
       "model": { "type": "string", "description": "model of implementers and mergers, default the specialist tier" },
       "criticModel": { "type": "string", "description": "model of critics, default the specialist tier" },
