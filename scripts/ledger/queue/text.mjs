@@ -56,6 +56,26 @@ const clean = (value) => String(value ?? '').replace(/^\uFEFF/, '').replace(/\r\
 /** Text with obvious credentials replaced. Callers cap the length: several patterns need quadratic time. */
 export const redact = (value) => SECRETS.reduce((text, re) => text.replace(re, '[redacted]'), String(value ?? ''));
 
+/**
+ * `redact` for a long text, in pieces the patterns handle quickly. The pieces are cut at white space, and a second pass
+ * with shifted cuts catches a credential that the first one divided.
+ */
+export function redactLong(value) {
+  const pass = (text, first) => {
+    let out = '';
+    for (let at = 0, size = first; at < text.length; size = REDACT_CAP) {
+      const slice = text.slice(at, at + size);
+      const space = at + size < text.length ? Math.max(slice.lastIndexOf(' '), slice.lastIndexOf('\n')) : -1;
+      const piece = space > size / 4 ? slice.slice(0, space + 1) : slice;
+      out += redact(piece);
+      at += piece.length;
+    }
+    return out;
+  };
+  const whole = String(value ?? '').replace(SECRETS[0], '[redacted]');
+  return pass(pass(whole, REDACT_CAP), REDACT_CAP / 2);
+}
+
 /** One line of at most `max` characters, credentials removed before the cut. */
 export function oneLine(value, max = EXCERPT_MAX) {
   const flat = String(value ?? '').slice(0, OWN_CAP).replace(/\s+/g, ' ').trim();
@@ -171,6 +191,10 @@ const COURTESY = /^(?:(?:thanks?|you|ty|great|nice|cool|perfect|awesome|(?:great
 const ASKS_FOR_WORK = /\b(?:can|could|would|will) (?:you|u|we)\b|\b(?:please|pls|also|let's|need|want|should)\b|\b(?:add|build|change|check|continue|create|delete|deploy|fix|implement|install|investigate|look into|make|merge|push|refactor|remove|review|run|set up|ship|start|stop|test|update|write)\b/i;
 const ASKS = /^(?:and |but |so )?(?:what|why|how|when|where|who|which|is|are|was|were|do|does|did|has|have)\b/i;
 const DEFERS = /\?|\b(?:I|we)(?:'|\u2019)(?:ll|m going)\b|\b(?:will|going to|later|next|once|afterwards?|soon|shortly|pending|still|not yet|in progress|queued?|haven(?:'|\u2019)t|have not|can(?:'|\u2019)t|cannot|couldn(?:'|\u2019)t|unable|unsure|not sure|don(?:'|\u2019)t know|need to)\b/i;
+
+// Wider than ASKS_FOR_WORK: a point of a list often names what is wrong, or starts with a verb of its own.
+const MORE_ASKS = /\?|\b(?:rename|move|show|hide|let|allow|keep|use|give|put|turn|enable|disable|open|close|save|sort|load|improve|replace|support|clean|split|document|rewrite|bring|drop|reduce|increase)\b|\b(?:should|must|broken|wrong|missing|fails?|crash(?:es)?|cannot|can't|doesn't|does not|don't|isn't|is not|too (?:big|small|slow|long|wide|narrow))\b/i;
+export const asksForWork = (text) => ASKS_FOR_WORK.test(text) || MORE_ASKS.test(text);
 
 /** What a message is, for the automatic closing rule: 'courtesy', 'question' or 'request'. Doubt gives 'request'. */
 export function kindOf(text) {

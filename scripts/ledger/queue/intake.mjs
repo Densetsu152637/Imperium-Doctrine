@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pluginRoot, safeSegment, str } from '../../hooks/lib/hook-io.mjs';
 import {
-  addItem, carryOver, CLOSED_DAYS, enabled, held, isOpen, lineage, LIVE_MS, noteApp, openItems, otherQueues, parentsOf, pruneFiles, readState, recordedBefore, update,
+  addItem, carryOver, MAX_OPEN, CLOSED_DAYS, enabled, held, isOpen, lineage, LIVE_MS, noteApp, openItems, otherQueues, parentsOf, pruneFiles, readState, recordedBefore, update,
   waitLimitMs,
 } from './state.mjs';
 import { requestsOf } from './replies.mjs';
@@ -14,6 +14,7 @@ import { readNew } from './transcript.mjs';
 export const MAX_REFUSALS = 2;
 const LINE_MAX = 420;
 const NAMED = 8;
+const REST_TOTAL = 256 * 1024;
 const SAME_MESSAGE_MS = 6 * 3600 * 1000;
 const FIRST_LOOK_MS = 5 * 60 * 1000;
 const WAKE_TEXT = 20000;
@@ -48,30 +49,96 @@ const countOf = (queues) => queues.reduce((n, q) => n + q.items.length, 0);
 const start = (text) => text.replace(/\W+/g, ' ').trim().slice(0, 60).toLowerCase();
 const same = (item, h, text) => item.h === h || (item.text.length > 20 && start(item.text) === start(text));
 
+const partsOf = (state, item) => (item.auto ? state.items.filter((i) => i.part && i.from === item.id) : []);
+/** Nobody has set a state: the item, or each item the intake split it into, is still new. */
+const untouched = (state, item) => (item.auto ? partsOf(state, item).every((i) => i.state === 'new') : item.state === 'new');
+
+/** Note on an item and on its parts that the other source saw the message too. */
+function mark(state, item, fields) {
+  Object.assign(item, fields);
+  for (const part of partsOf(state, item)) Object.assign(part, fields.log ? { log: 1 } : {}, fields.hook ? { hook: 1 } : {});
+}
+
+/** Remove the recorded messages that match, each with the items the intake split it into. */
+function dropRecorded(state, match) {
+  const gone = state.items.filter((i) => !i.part && match(i) && untouched(state, i));
+  const all = new Set(gone.flatMap((i) => [i, ...partsOf(state, i)]));
+  state.items = state.items.filter((i) => !all.has(i));
+}
+
+/**
+ * The full texts that fit in the queue file, which must stay readable (1 MB). Those of finished items make room first;
+ * one that still does not fit is replaced by a line that says so.
+ */
+function keepable(state, rest) {
+  let used = [...rest, ...state.items.map((i) => i.rest)].reduce((sum, text) => sum + (text?.length ?? 0), 0);
+  for (const item of state.items) {
+    if (used <= REST_TOTAL) break;
+    if (!item.rest || isOpen(item)) continue;
+    used -= item.rest.length;
+    delete item.rest;
+  }
+  return rest.map((text) => {
+    if (!text || used <= REST_TOTAL) return text;
+    used -= text.length;
+    return 'not kept, the queue file is full: read the message';
+  });
+}
+
+/**
+ * Turn a new item that lists several requests into one item per request, closing the original as split. When the queue
+ * has no room for all of them it stays whole. Returns the items that are now open for this message.
+ */
+function divide(state, item, parts, now) {
+  if (!parts || openItems(state).length + parts.length - 1 > MAX_OPEN) return [item];
+  Object.assign(item, { state: 'split', auto: 1 });
+  const flags = Object.fromEntries(['hook', 'log', 'carried'].filter((k) => item[k]).map((k) => [k, item[k]]));
+  const full = keepable(state, parts.rest ?? []);
+  const made = parts.map((text, i) => {
+    const rest = full[i];
+    return addItem(state, { text, from: item.id, part: 1, kind: 'request', ...flags, ...(rest ? { rest } : {}) }, now);
+  });
+  item.note = `into ${ranges(made.map((i) => i.id))}`;
+  return made;
+}
+
+/** Ids in a short form: a run of three or more becomes "q2-q9". */
+function ranges(ids) {
+  const runs = [];
+  for (const id of ids) {
+    const run = runs.at(-1);
+    if (run && Number(id.slice(1)) === Number(run.at(-1).slice(1)) + 1) run.push(id);
+    else runs.push([id]);
+  }
+  return runs.map((run) => (run.length > 2 ? `${run[0]}-${run.at(-1)}` : run.join(', '))).join(', ');
+}
+
+const listedIds = (items) => (items.some((i) => i.part) ? ranges(items.map((i) => i.id)) : items.map((i) => i.id).join(', '));
+
 /** Record a message seen by `via` ('hook' or 'log'); the same message seen by the other one is matched, not doubled. */
 function record(state, request, via, now, at = now, extra = {}) {
-  const { h, text: short, kind } = request;
+  const { h, text: short, kind, parts } = request;
   const other = via === 'hook' ? 'log' : 'hook';
-  const twin = state.items.find((i) => i[other] && !i[via] && same(i, h, short) && Math.abs(at - i.created) < SAME_MESSAGE_MS &&
-    (via === 'log' || i.state === 'new'));
+  const twin = state.items.find((i) => !i.part && i[other] && !i[via] && same(i, h, short) && Math.abs(at - i.created) < SAME_MESSAGE_MS &&
+    (via === 'log' || untouched(state, i)));
   if (twin) {
-    Object.assign(twin, { [via]: 1 }, extra);
-    return null;
+    mark(state, twin, { [via]: 1, ...extra });
+    return [];
   }
   const item = addItem(state, { text: short, h, kind, [via]: 1, ...extra }, now);
   if (!item) {
     state.full = true;
-    return null;
+    return [];
   }
   // An owner message may answer any open question to the owner.
   for (const i of state.items) if (i !== item && i.state === 'waiting' && i.on === 'owner') i.due ??= 'the owner wrote';
-  return item;
+  return divide(state, item, parts, now);
 }
 
 /** Mark the item the hook recorded for exactly this request as confirmed. Returns whether there was one. */
 function confirm(state, { h }, sent) {
   const item = state.items.find((i) => i.hook && !i.log && i.h === h);
-  if (item) Object.assign(item, { log: 1 }, sent);
+  if (item) mark(state, item, { log: 1, ...sent });
   return Boolean(item);
 }
 
@@ -85,8 +152,8 @@ function learn(state, text) {
 /** A scheduled prompt the hook took for the owner's: drop its items if nobody has worked on them. */
 function withdraw(state, text) {
   for (const { h } of requestsOf(text)) {
-    const i = state.items.findIndex((item) => item.hook && !item.log && item.state === 'new' && item.h === h);
-    if (i >= 0) state.items.splice(i, 1);
+    const found = state.items.find((item) => item.hook && !item.log && item.h === h && untouched(state, item));
+    if (found) dropRecorded(state, (item) => item === found);
   }
 }
 
@@ -171,8 +238,7 @@ function reconcile(state, input, now, env) {
         }
         before ??= recordedBefore(state.parents, env, same, SAME_MESSAGE_MS);
         if (before(request, event) || confirm(state, request, sent)) continue;
-        const item = record(state, request, 'log', now, event.at, sent);
-        if (item) added.push(item);
+        added.push(...record(state, request, 'log', now, event.at, sent));
       }
     } else if (event.who === 'scheduled') {
       learn(state, event.text);
@@ -205,8 +271,9 @@ const sorted = (state, now, limit) => [...openItems(state)].sort((a, b) => urgen
 function promptLine(state, { added, missed, moved, between, cutShort, earlier }, now, limit, cmd) {
   const open = sorted(state, now, limit);
   const parts = [];
-  if (added.length) parts.push(`recorded ${added.map((i) => i.id).join(', ')}.`);
-  if (missed.length) parts.push(`caught up from the transcript: ${missed.map((i) => i.id).join(', ')}, which a hook missed.`);
+  const split = [...added, ...missed].some((i) => i.part) ? ' (a list, one item per request)' : '';
+  if (added.length) parts.push(`recorded ${listedIds(added)}${split}.`);
+  if (missed.length) parts.push(`caught up from the transcript: ${listedIds(missed)}, which a hook missed.`);
   else if (cutShort) parts.push('caught up after a hook was cut short.');
   if (moved.length) parts.push(`carried over from the ended session this one continues: ${moved.map((i) => i.id).join(', ')}.`);
   if (earlier.length) parts.push(`${countOf(earlier)} still open in the earlier session ${earlier[0].session}: ${cmd} list --all, then claim.`);
@@ -276,7 +343,7 @@ export function onPrompt(input, env = process.env, { host = 'claude', now = Date
       if (state.turn.ended !== false) state.turn = { ended: false, prompts: 0, refusals: 0 };
       state.turn.prompts += 1;
       // Answered by the overview: no request, and no message the other items are waiting for.
-      const added = requestsOf(overviewAnswers(owner) ? '' : text).map((r) => record(state, r, 'hook', now, now, carried ? { carried: 1 } : {})).filter(Boolean);
+      const added = requestsOf(overviewAnswers(owner) ? '' : text).flatMap((r) => record(state, r, 'hook', now, now, carried ? { carried: 1 } : {}));
       // A fork's transcript already holds the prompt being submitted: the hook recorded that one, it was not missed.
       added.unshift(...found.filter((i) => i.hook));
       const missed = found.filter((i) => !i.hook);
@@ -330,13 +397,13 @@ const listed = (items) => items.slice(0, NAMED).map((i) => `- ${i.id} (${i.state
  * message for it. Should the host write that message later, the next hook records it again.
  */
 function withdrawUnconfirmed(state) {
-  state.items = state.items.filter((i) => !(i.carried && i.hook && !i.log && i.state === 'new'));
+  dropRecorded(state, (i) => i.carried && i.hook && !i.log);
 }
 
 function refusal(items, count, cmd, missed) {
   const id = items[0].id;
   return `DOCTRINE-QUEUE: this turn cannot end yet (${count} of ${MAX_REFUSALS}): these owner requests have no state.
-${listed(items)}${missed.length ? `\nCaught up from the transcript: ${missed.map((i) => i.id).join(', ')}, which a hook missed.` : ''}
+${listed(items)}${missed.length ? `\nCaught up from the transcript: ${listedIds(missed)}, which a hook missed.` : ''}
 Work on each now, or record where it stands, then tell the owner. A limit in an automated prompt ("one line if nothing changed") does not apply to them.
 ${cmd} take ${id} "<next step>"
 or, after the same "queue": wait ${id} <agent, task or event> | wait ${id} owner | done ${id} "<evidence>" | drop ${id} "<owner's words>" | split ${id} "<request>" "<request>"`;

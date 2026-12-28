@@ -1,6 +1,7 @@
 // Splits one owner message into the requests it holds. Inline replies arrive as one prompt, each part headed by a
 // "<!-- reply N -->" line, with the quoted passage as "> " lines and the owner's answer below. Each reply is a request
 // of its own, and its item keeps the quote, which alone says what the answer is about.
+import { splitRequests } from './split.mjs';
 import { digest, excerpt, kindOf, oneLine } from './text.mjs';
 
 const MARKER = /^ {0,3}<!--[ \t]*reply(?:[ \t]+\d+)?[ \t]*-->[ \t]*$/;
@@ -88,14 +89,18 @@ function request(entries, whole) {
 }
 
 /**
- * The requests of an owner message: [{ h, text, kind }]. Without reply markers it is one. With them there is one per
- * reply that has an answer, after one for the text before the first marker when that is more than a greeting.
+ * The requests of an owner message: [{ h, text, kind, parts? }]. Without reply markers it is one, with `parts` when it
+ * lists several requests (split.mjs). With them there is one per reply that has an answer, after one for the text before the first marker when that is more than a greeting.
  */
 export function requestsOf(text) {
   if (!text) return [];
   const lines = scan(text);
   const marks = lines.flatMap((e, i) => (!e.literal && MARKER.test(e.line) ? [i] : []));
-  if (!marks.length) return [request(lines, true)].filter(Boolean);
+  if (!marks.length) {
+    const whole = request(lines, true);
+    const parts = whole && splitRequests(lines);
+    return whole ? [parts ? { ...whole, parts } : whole] : [];
+  }
   const before = request(lines.slice(0, marks[0]), false);
   const replies = marks.map((at, n) => request(lines.slice(at + 1, marks[n + 1] ?? lines.length), false));
   return [before?.kind === 'courtesy' ? null : before, ...replies].filter(Boolean);

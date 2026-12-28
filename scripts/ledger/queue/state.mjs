@@ -10,7 +10,7 @@ import { continuedFrom, earlierSessions } from './transcript.mjs';
 
 export const OPEN = ['new', 'active', 'waiting'];
 export const LIVE_MS = 24 * 3600 * 1000;
-const MAX_OPEN = 300;
+export const MAX_OPEN = 300;
 const MAX_CLOSED = 60;
 const MAX_KNOWN = 40;
 export const CLOSED_DAYS = 7;
@@ -199,7 +199,8 @@ export function lineage(parents, env) {
  * Each old item answers for one message only.
  */
 export function recordedBefore(parents, env, sameText, windowMs) {
-  const items = lineage(parents, env).flatMap((q) => q.state.items);
+  // An item split off a message stands for no message of its own.
+  const items = lineage(parents, env).flatMap((q) => q.state.items.filter((i) => !i.part));
   const used = new Set();
   return (request, event) => {
     const found = items.find((i) => {

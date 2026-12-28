@@ -2,6 +2,19 @@
 
 Earlier releases appear in [CHANGELOG-0.24.md](CHANGELOG-0.24.md).
 
+### 0.25.1
+
+For users, in short: a message that lists several requests is now saved as one request per point, so none gets lost.
+
+#### Changed
+
+- The request queue splits an owner message with a list of requests into one item per point, under its heading and with its details; other text before or after the list is an item of its own (only thanks and a bare announcement are left out), the full words of a cut or over-limit point are kept and shown by `queue list`, and the original is closed as split (`into q2-q8`). Lists in pasted text, code blocks, quotes and messages of agents, plugins or other sessions do not count, and a list that is not a list of requests (steps, answers, options, examples, a single point) stays one item while the other lists of the message still split. See [request queue](hooks/request-queue.md#one-item-per-request).
+
+#### Fixed
+
+- The "large read" hint no longer appears for `cat` of small files, for a `cat` followed by further lines, or for a here-document written to a file.
+- CI: the Windows host job has a longer time limit.
+
 ### 0.25.0
 
 For users, in short: you can ask for a short status overview, build folders of merged worktrees can be cleaned away, and an optional push watch records what strict push rules would have decided.
