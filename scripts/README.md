@@ -45,7 +45,11 @@ Doctrine's own CI (`.github/workflows/docs.yml`) is ready for the train: it runs
 
 ## retire
 
-`node scripts/retire.mjs --path <worktree> [--path ...] [--merged-head <sha> ...]` retires worktrees now; `node scripts/retire.mjs --sweep --checkout <any checkout>` is the backstop sweep. `--merged-head` alone removes the worktree and keeps its branch; the branch is force-deleted only when its commits are shown on a remote or merged. Rules and options: [retire](retire/README.md). A redirected build directory stays with step 7 of safe cleanup. A pinned copy ([tools-sync](#tools-sync)).
+`node scripts/retire.mjs --path <worktree> [--path ...] [--merged-head <sha> ...]` retires worktrees now; `node scripts/retire.mjs --sweep --checkout <any checkout>` is the backstop sweep. `--merged-head` alone removes the worktree and keeps its branch; the branch is force-deleted only when its commits are shown on a remote or merged. Rules and options: [retire](retire/README.md). A redirected build directory goes with [build-folders](#build-folders). A pinned copy ([tools-sync](#tools-sync)).
+
+## build-folders
+
+`node scripts/build-folders.mjs --checkout <any checkout> [--worktree <path being retired>] [--delete]` lists the build folders agents made outside their worktrees; `--delete`, which only the retirement step gives, removes those that meet every condition in [build-folders](build-folders/README.md).
 
 ## tools-sync
 

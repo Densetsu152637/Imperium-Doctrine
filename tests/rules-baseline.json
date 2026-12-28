@@ -1032,7 +1032,15 @@
     },
     {
       "file": "skills/ci-and-hardware/SKILL.md",
-      "text": "A main checkout's redirected directory is shared by every session building that checkout, so it is removed at close only when this task created it, its .doctrine-owner marker still names this task, and no process or other session is building there (otherwise keep it and report it); one that already existed is kept for incremental builds, and when it exceeds the file's build-cache cap (default 20 GB) root reports its path and size to the user rather than deleting it."
+      "text": "A main checkout's redirected directory is shared by every session building that checkout, so it is removed at close only when this task created it, node scripts/build-folders.mjs shows only this session's record for it, and no process or other session is building there (otherwise keep it and report it); one that already existed is kept for incremental builds, and when it exceeds the file's build-cache cap (default 20 GB) root reports its path and size to the user rather than deleting it."
+    },
+    {
+      "file": "skills/ci-and-hardware/SKILL.md",
+      "text": "Do not create it first: the Claude Code command guard records who made it when a Cargo or CMake command first names it, with a literal path."
+    },
+    {
+      "file": "skills/ci-and-hardware/SKILL.md",
+      "text": "A folder without such a record is never deleted automatically."
     },
     {
       "file": "skills/ci-and-hardware/SKILL.md",
@@ -4536,7 +4544,11 @@
     },
     {
       "file": "skills/worktrees/SKILL.md",
-      "text": "Remove the stream's recorded redirected build directory, if any (see build output), only after checking that its resolved path equals the recorded path exactly, contains no unresolved placeholder, is a strict descendant of the build root (never the root itself), and is not a symbolic link or junction, and that no process or shell cwd is inside it; this verified path is the only recursive delete these steps allow."
+      "text": "Remove the stream's redirected build directory, if any (see build output), only with node scripts/build-folders.mjs --checkout <main checkout> --worktree \"<verified-path>\" --delete from the plugin root."
+    },
+    {
+      "file": "skills/worktrees/SKILL.md",
+      "text": "This is the only recursive delete these steps allow."
     },
     {
       "file": "skills/worktrees/retirement.md",

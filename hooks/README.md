@@ -35,7 +35,7 @@ Deny reasons start with `DOCTRINE-DENY:<rule>:`. Ask-level rules deny leaves and
 | `prompt-reminder.mjs` | UserPromptSubmit | none: [request queue](request-queue.md), [intake](intake-gate.md) rule, newer-install note, [status](request-queue.md#status-on-request) on ask | main session |
 | `session-start.mjs` | SessionStart `startup\|resume\|clear\|compact\|fork` | none: injects the personality (root only), the [work ledger](../scripts/README.md#ledger) summary, the root workflow, an instructions note and a skills index, see [Session start loader](#session-start-loader) | main session |
 | `pre-compact.mjs` | PreCompact `manual\|auto` | none: prints compaction instructions, see [Context flush and output trim](#context-flush-and-output-trim) | main session and subagents |
-| `output-trim.mjs` | PostToolUse `Bash\|PowerShell` | none: trims long command output, see [Context flush and output trim](#context-flush-and-output-trim) | main session and subagents |
+| `output-trim.mjs` | PostToolUse(Failure),PermissionDenied `Bash\|PowerShell` | none: [build folder](git-guard-limits.md#build-folder-record), [trims](#context-flush-and-output-trim) | all |
 | `pursue-policy.mjs` | PreToolUse `Agent\|Task\|Workflow\|SendMessage` and Imperium start and send | [model reason](model-reason.md), [Pursue](../skills/pursue/policy.md), [writer cap](owner-overrides.md) | workers |
 | `context-hint.mjs` | PreToolUse reads | none: large-read, `/tmp` and marker hints, never a refusal ([context output](../guides/context-output.md)) | all |
 | `context-output.mjs` | PostToolUse filesystem MCP reads | none: excerpts large results | all |
