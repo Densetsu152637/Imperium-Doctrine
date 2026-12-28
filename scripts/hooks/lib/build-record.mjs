@@ -26,8 +26,8 @@ const RUNNERS = new Set(['bash', 'cmd', 'dash', 'eval', 'fish', 'iex', 'invoke-e
 const base = (word) => word.replace(/^.*[\\/]/, '').replace(/\.exe$/i, '').toLowerCase();
 
 /** One spelling per folder, for comparing: forward slashes, and one letter case where the system ignores case. */
-export function keyOf(p) {
-  const full = realPath(p).replace(/\\/g, '/').replace(/(.)\/+$/, '$1');
+export function keyOf(p, { known } = {}) { // an object, so that `map(keyOf)` works
+  const full = realPath(p, { known }).replace(/\\/g, '/').replace(/(.)\/+$/, '$1');
   return process.platform === 'linux' ? full : full.toLowerCase();
 }
 
@@ -266,8 +266,8 @@ export function record({ dir, source, session, agent, call, tree = source ? tree
  * tells when a command in the background ends, so its run stays open. `used`: the command did not name the folder to build in.
  */
 export function confirm({ dir, source, session, agent, call, background, used, file }, env = process.env, now = Date.now()) {
-  const tree = source ? treeOf(source) : null;
-  file ??= fileFor(env, keyOf(dir), tree?.root ?? session);
+  const readTree = () => (source ? treeOf(source) : null); // only when needed: a hook waits for it
+  file ??= fileFor(env, keyOf(dir), readTree()?.root ?? session);
   const old = load(file);
   if (!old || old.aside || background) return old;
   const by = callOf({ call, session, agent });
@@ -276,6 +276,7 @@ export function confirm({ dir, source, session, agent, call, background, used, f
   const st = statOf(dir);
   // Moved here, or put here before: not made by the command. A folder of the record that the command replaced counts again.
   const made = !used && old.created && st && old.id !== identity(st) && Number(st.birthtimeMs) >= (old.id ? old.last ?? Infinity : old.at) - 1000;
+  const tree = made ? readTree() : null;
   return saveRecord({ ...old, runs, ...(made && { branch: tree?.branch ?? null, head: tree?.head ?? null, id: identity(st) }), file }, true);
 }
 
@@ -361,14 +362,17 @@ export function recordCommand(input, env = process.env, folders = recordedFolder
 function noteUses({ command, cwd, at, found, paths, named, folders, env }, note, treeAt, each) {
   // A folder the session's environment names goes to every Cargo build that names none itself, whatever starts it.
   for (const name of Object.keys(env)) if (VARIABLE.test(name) && path.isAbsolute(env[name])) found.push({ dir: env[name], source: at, used: true });
+  const known = new Map(); // most words lie in one folder
+  const keys = named.map((f) => keyOf(f.dir, { known }));
+  const others = folders.filter((r) => !keys.some((k) => near(k, r.key)));
+  if (!others.length) return;
   const text = plain(command);
-  const keys = named.map((f) => keyOf(f.dir));
-  const used = found.filter((f) => f.dir && f.used).map((f) => ({ ...f, key: keyOf(f.dir) }));
+  const used = found.filter((f) => f.dir && f.used).map((f) => ({ ...f, key: keyOf(f.dir, { known }) }));
   const sources = found.length ? [...new Set(found.map((f) => f.source))] : [at];
   const tree = (source) => (source && !treeAt(source) ? cwd : source); // `cd <build folder> && make` says nothing about the tree
-  const words = paths.map((p) => ({ ...p, key: p.dir && keyOf(p.dir), parts: plain(p.word).split('/') }));
+  const words = paths.map((p) => ({ ...p, key: p.dir && keyOf(p.dir, { known }), parts: plain(p.word).split('/') }));
   const noted = new Set(); // several worktrees may have a record of one folder
-  each(folders.filter((r) => !keys.some((k) => near(k, r.key))), (r) => {
+  each(others, (r) => {
     const by = [...used.filter((f) => near(f.key, r.key)), ...words.filter((p) => touches(p, r))].map((f) => f.source);
     const rec = by.length || mentions(text, r) ? load(r.file) : null;
     if (rec && !rec.aside) each(new Set((by.length ? by : sources).map(tree)), (source) => {

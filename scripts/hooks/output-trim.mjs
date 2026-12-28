@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// PostToolUse and PostToolUseFailure (Bash|PowerShell): note the build folder the command made (build-note.mjs); after a
+// PostToolUse, PostToolUseFailure and PermissionDenied (Bash|PowerShell): note the build folder the command made (build-note.mjs); after a
 // success also index eligible output and keep both streams readable in updatedToolOutput.
 // Output over the legacy trim threshold also keeps its full-output file and marker.
 // A response the pursue-ci hook classifies is left to that hook, which trims its result with trimResponse.
