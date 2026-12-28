@@ -1502,10 +1502,10 @@ test('named tests are owed until a join that compiled ran them, and come back wi
   assert.deepEqual(owed(), ['a/t_a', 'fix/t_a2'], 'the old one is owed too until its successor passed');
   // A record of a version without undos is the word of its merger alone: the test is owed again.
   said(4, { tests: [{ id: 'fix/t_a2', result: 'passed', suite: 'unit', withoutChange: 'failed' }] });
-  assert.deepEqual(owed(), ['a/t_a', 'fix/t_a2']);
+  assert.deepEqual([owed(), now().findings.map((x) => x.id)], [['a/t_a', 'fix/t_a2'], ['test-fix-t-a2', 'test-b']], 'without an undo it needs a repair');
   mkdirSync(join(own, 'undo'), { recursive: true });
   writeFileSync(join(own, 'undo', 'r-1.json'), JSON.stringify({ id: 'r-1', unit: 'repair-1', sha: head, tests: ['t_a2'], files: ['a'], run: 'r', at: '2026' }));
-  assert.deepEqual([owed(), now().findings.map((x) => x.id)], [['a/t_a', 'fix/t_a2'], ['test-a-t-a', 'test-b']], 'what has an undo waits for a join, not for a repair');
+  assert.deepEqual([owed(), now().findings.map((x) => x.id)], [['a/t_a', 'fix/t_a2'], ['test-b']], 'what has an undo waits for a join, not for a repair');
   said(5, { tests: [{ id: 'fix/t_a2', result: 'passed', suite: 'unit', withoutChange: 'failed', undo: 'r-1' }] });
   assert.deepEqual(owed(), []);
 });
