@@ -9,7 +9,7 @@ import { dataDir } from '../hooks/lib/data-dir.mjs';
 import { ended, isOwn, keyOf, near, placeOf, plain, recordsDir, removed, within } from '../hooks/lib/build-record.mjs';
 import { programPath, withoutGitLocation } from '../lib/helpers.mjs';
 import { shownMerged } from '../retire/inspect.mjs';
-import { builtElsewhere, cargoFiles, isMarker } from './layout.mjs';
+import { builtElsewhere, cargoFiles, isMarker, walk } from './layout.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const MARKER = 'CACHEDIR.TAG';
@@ -147,40 +147,48 @@ const TICK_MS = 20;
 /** True when a recorded command ran at `time`. What is older than the folder was copied with its time and shows nothing. */
 const recorded = (rec, time) => time < rec.at - TICK_MS || (rec.runs ?? []).some((r) => time >= r.from - TICK_MS && time <= r.to + TICK_MS);
 
-/** Walk without following a link: { bytes, depInfo, stray } or { reason }. `stray`: a file written while no recorded command ran. Every file must be one that Cargo writes. */
+/** The folder in the walk `tree` that is a Git repository, or undefined. */
+function repositoryIn(tree) {
+  const names = new Map();
+  for (const { rel } of tree) {
+    const at = path.posix.dirname(rel);
+    names.set(at, (names.get(at) ?? new Set()).add(path.posix.basename(rel).toLowerCase()));
+  }
+  return [...names].find(([, has]) => has.has('.git') || (has.has('head') && has.has('objects') && has.has('refs')))?.[0];
+}
+
+/**
+ * What lies in the folder: { bytes, depInfo, stray, tree } or { reason }. `stray`: a file written while no recorded
+ * command ran. Every file must be one that Cargo writes. `tree` is read before anything is judged, so that the same
+ * walk after the rename shows every change since.
+ */
 export function scan(rec) {
   let bytes = 0;
   let stray = null;
   const depInfo = [];
-  const stack = [rec.dir];
   try {
+    const tree = walk(rec.dir);
     // A deletion takes the marker last, so what an earlier run left either has it or is empty.
-    if (!isMarker(path.join(rec.dir, MARKER)) && !(rec.partial && !fs.readdirSync(rec.dir).length)) return { reason: 'it has no marker (CACHEDIR.TAG) that shows Cargo made it' };
+    if (!isMarker(path.join(rec.dir, MARKER)) && !(rec.partial && !tree.length)) return { reason: 'it has no marker (CACHEDIR.TAG) that shows Cargo made it' };
+    const repository = repositoryIn(tree);
+    if (repository) return { reason: `it holds a Git repository (${path.join(rec.dir, repository)})` };
     const cargoFile = cargoFiles(rec.dir, rec.partial);
-    while (stack.length) {
-      const at = stack.pop();
-      const entries = fs.readdirSync(at, { withFileTypes: true });
-      const has = new Set(entries.map((e) => e.name.toLowerCase()));
-      if (has.has('.git') || (has.has('head') && has.has('objects') && has.has('refs'))) return { reason: `it holds a Git repository (${at})` };
-      for (const e of entries) {
-        const p = path.join(at, e.name);
-        if (e.isSymbolicLink()) {
-          if (!within(keyOf(path.resolve(at, fs.readlinkSync(p))), rec.key)) return { reason: `a link leads out of it (${p})` };
-        } else if (e.isDirectory()) stack.push(p);
-        else {
-          const kind = cargoFile(path.relative(rec.dir, p).replace(/\\/g, '/'));
-          if (!kind) return { reason: `it holds something Cargo does not write (${p})` };
-          if (kind === 'dep-info') depInfo.push(p);
-          const st = fs.lstatSync(p);
-          if (kind !== 'copied' && !recorded(rec, st.mtimeMs)) stray ??= p;
-          bytes += st.size;
-        }
+    for (const e of tree.filter((x) => !x.folder)) {
+      const p = path.join(rec.dir, e.rel);
+      if (e.link !== null) {
+        if (!within(keyOf(path.resolve(path.dirname(p), e.link)), rec.key)) return { reason: `a link leads out of it (${p})` };
+        continue;
       }
+      const kind = cargoFile(e.rel);
+      if (!kind) return { reason: `it holds something Cargo does not write (${p})` };
+      if (kind === 'dep-info') depInfo.push(p);
+      if (kind !== 'copied' && !recorded(rec, e.mtimeMs)) stray ??= p;
+      bytes += e.size;
     }
+    return { bytes, depInfo, stray, tree };
   } catch (e) {
     return { reason: `it could not be read completely (${e.code ?? e.message})` };
   }
-  return { bytes, depInfo, stray };
 }
 
 /** A merged pull request of the branch into the base: with this head, or, when the branch is gone, holding the last recorded one. */
@@ -195,6 +203,7 @@ function mergedPull(rec, ctx, head) {
 /** The branch must be merged now, and a worktree that still exists must be the one being retired, clean and unlocked. */
 function mergeReason(rec, ctx) {
   if (!rec.worktree || !rec.branch) return 'its worktree or branch is not known';
+  if (keyOf(rec.repo) !== ctx.repoKey) return 'its worktree belongs to another repository than --checkout';
   if (!rec.admin) return 'made from the main checkout, which is not retired';
   if (!ctx.fresh) return 'the remote could not be asked now';
   const live = ctx.worktrees.find((w) => keyOf(w.path) === keyOf(rec.worktree));
@@ -273,7 +282,8 @@ function leaseReason(rec, file) {
   return null;
 }
 
-function useReason(rec, ctx) {
+/** A lease or a running process that uses the folder; the name it is moved to starts with its own, so this finds both. */
+export function useReason(rec, ctx) {
   const leases = ctx.leases();
   if (!leases.ok) return 'the hardware leases could not be read';
   const leased = leases.files.map((f) => leaseReason(rec, f)).find(Boolean);
@@ -283,7 +293,7 @@ function useReason(rec, ctx) {
   return names(processes.out, rec.key) ? 'a running process uses it' : null;
 }
 
-/** { reason } to keep the folder, or { bytes } when every condition holds. */
+/** { reason } to keep the folder, or { bytes, tree } when every condition holds. */
 export function judge(rec, records, ctx) {
   if (!rec.created) return { reason: 'it existed before this worktree named it' };
   const place = placeReason(rec, ctx);

@@ -220,8 +220,8 @@ function hash(text, seed) {
   return (4294967296 * (2097151 & b) + (a >>> 0)).toString(16).padStart(14, '0');
 }
 const fileFor = (env, ...owner) => path.join(recordsDir(env), `${[1, 2].map((seed) => hash(owner.join('\n'), seed)).join('')}.json`);
-/** `aside` says where a deletion moved the folder. It holds only while that folder is there: a refused or undone move leaves none. */
-const settled = (rec) => (rec?.aside && !statOf(rec.aside) ? { ...rec, aside: undefined } : rec);
+/** `aside` says where a deletion moved the folder, and `deleting` that every check after the move was passed. It holds only while that folder is there: a refused or undone move leaves none. */
+const settled = (rec) => (rec?.aside && !statOf(rec.aside) ? { ...rec, aside: undefined, deleting: undefined } : rec);
 const load = (file) => (fs.existsSync(file) ? settled(JSON.parse(fs.readFileSync(file, 'utf8'))) : null);
 
 /** Write a record whole or not at all: a process that ends half way leaves no unreadable record. `known`: only its folder's old record changes. */
@@ -279,6 +279,12 @@ export function confirm({ dir, source, session, agent, call, background, used, f
   return saveRecord({ ...old, runs, ...(made && { branch: tree?.branch ?? null, head: tree?.head ?? null, id: identity(st) }), file }, true);
 }
 
+/** The host refused the command, so it never ran: its run says nothing, and what lies there now is not its work. */
+function dropRun({ file }, call) {
+  const old = load(file);
+  if (old?.runs && !old.aside) saveRecord({ ...old, runs: old.runs.filter((r) => r.to || r.by !== call), file }, true);
+}
+
 /**
  * True when Git shows that the recorded work tree was removed: its repository is there and no longer keeps the folder it
  * had for it. A missing path alone shows nothing: the work tree may have moved, or its drive may be away.
@@ -317,11 +323,13 @@ export function readRecords(env = process.env) {
   });
 }
 
-/** Hook side, after a shell command: end the runs that recordCommand opened for it. */
+/** Hook side, after a shell command: end the runs that recordCommand opened for it, or drop them when it was denied. */
 export function endCommand(input, env, open) {
   const background = input.hook_event_name === 'PostToolUse' && Boolean(input.tool_input.run_in_background || input.tool_response?.backgroundTaskId);
   const opened = JSON.parse(fs.readFileSync(open, 'utf8'));
-  for (const f of opened) try { confirm({ ...f, session: input.session_id, agent: input.agent_id, call: input.tool_use_id, background }, env); } catch { /* the run stays open */ }
+  const denied = input.hook_event_name === 'PermissionDenied';
+  if (denied && !input.tool_use_id) return; // which command it was is not known
+  for (const f of opened) try { if (denied) dropRun(f, input.tool_use_id); else confirm({ ...f, session: input.session_id, agent: input.agent_id, call: input.tool_use_id, background }, env); } catch { /* the run stays open */ }
   fs.rmSync(open, { force: true });
 }
 

@@ -332,6 +332,20 @@
       ]
     },
     {
+      "event": "PermissionDenied",
+      "matcher": "Bash|PowerShell",
+      "commands": [
+        {
+          "type": "command",
+          "command": "node",
+          "args": [
+            "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/output-trim.mjs"
+          ],
+          "timeout": 10
+        }
+      ]
+    },
+    {
       "event": "PreCompact",
       "matcher": "manual|auto",
       "commands": [

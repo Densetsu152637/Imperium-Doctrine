@@ -12,7 +12,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { judge, leaseText, processText, readStorage, sharedFolders, sharedWith } from './build-folders/checks.mjs';
+import { judge, leaseText, processText, readStorage, sharedFolders, sharedWith, useReason } from './build-folders/checks.mjs';
+import { sameTree, walk } from './build-folders/layout.mjs';
 import { forgetNames, forgetOpen } from './hooks/lib/build-note.mjs';
 import { ended, isOwn, keyOf, readRecords, record, recordsDir, removed, saveRecord, treeOf } from './hooks/lib/build-record.mjs';
 import { isMain } from './lib/helpers.mjs';
@@ -35,18 +36,55 @@ function removeTree(dir) {
   fs.rmdirSync(dir);
 }
 
+/** Put a folder that was moved aside back; returns why it could not go back, or null. A folder in its place is never replaced. */
+function putBack(rec, aside) {
+  if (fs.lstatSync(rec.dir, { throwIfNoEntry: false })) return `it lies at ${aside}, because its place is taken`;
+  try {
+    fs.renameSync(aside, rec.dir);
+    return null;
+  } catch (e) {
+    return `it lies at ${aside}, because it could not be moved back (${e.code})`;
+  }
+}
+
+/** A record without what a deletion writes into it: any other difference is a command that used the folder. */
+const uses = ({ aside, deleting, ...rec }) => JSON.stringify(rec);
+
 /**
- * Move the folder aside, then delete it. Windows refuses the move while any file or current folder inside is in use, and
- * after the move no new build can write into what is being deleted. The record names the new place before the move, so a
- * run that ends at any point is taken up by the next one. When the folder stays or goes back, that place does not exist,
- * and the record reads as before (settled in build-record.mjs).
+ * Why the folder must stay after all, or null, asked when it lies `aside` and nothing can reach it by its name. The
+ * content comes last: whoever still had a file open is seen by the processes, and what was written before is seen here.
  */
-function remove(rec, bytes, env, ctx) {
+function changedMeanwhile(rec, aside, tree, env, ctx) {
+  if (!rec.partial) {
+    if (!isOwn(rec, aside)) return 'replaced by another folder just now';
+    // A command that named the folder while it was judged left its record before it ran.
+    const records = readRecords(env);
+    const late = sharedWith(rec, records, ctx);
+    if (late) return late;
+    const now = records.find((r) => r.file === rec.file);
+    if (!now || uses(now) !== uses(rec)) return 'a command used it while it was being judged';
+    const used = ctx.refuses ? null : useReason(rec, ctx);
+    if (used) return used;
+  }
+  return sameTree(tree, walk(aside)) ? null : 'it changed while it was being judged';
+}
+
+/**
+ * Move the folder aside, check again, then delete it. Windows refuses the move while any file or current folder inside
+ * is in use (`ctx.refuses`), and after the move no new build can write into what is being deleted. The record names the
+ * new place before the move, and only after the last check that the deletion began: the next run goes on with a deletion,
+ * and puts back a folder that was only moved. When the folder stays or goes back, that place does not exist, and the
+ * record reads as before (settled in build-record.mjs).
+ */
+function remove(rec, { bytes, tree }, env, ctx) {
   const log = (event, extra) => fs.appendFileSync(path.join(recordsDir(env), 'deleted.jsonl'),
     `${JSON.stringify({ at: new Date().toISOString(), event, path: rec.dir, bytes, worktree: rec.worktree, branch: rec.branch, session: rec.session, ...extra })}\n`);
   const aside = rec.partial ? rec.dir : `${rec.dir}.deleting-${Date.now()}`;
   log('deleting', { aside });
   if (!rec.partial) {
+    // Writing the record again must not lose the run of a command that began since it was read.
+    const now = readRecords(env).find((r) => r.file === rec.file);
+    if (!now || uses(now) !== uses(rec)) return { status: 'kept', reason: 'a command used it while it was being judged' };
     saveRecord({ ...rec, aside });
     try {
       fs.renameSync(rec.dir, aside);
@@ -54,16 +92,18 @@ function remove(rec, bytes, env, ctx) {
       log('kept', { error: e.code });
       return { status: 'kept', reason: `in use or locked (${e.code})` };
     }
-    if (!isOwn(rec, aside)) {
-      fs.renameSync(aside, rec.dir);
-      return { status: 'kept', reason: 'replaced by another folder just now' };
-    }
-    // A command that named the folder while it was judged left its record before it ran.
-    const late = sharedWith(rec, readRecords(env), ctx);
-    if (late) {
-      fs.renameSync(aside, rec.dir);
-      return { status: 'kept', reason: late };
-    }
+  }
+  let reason;
+  try {
+    reason = changedMeanwhile(rec, aside, tree, env, ctx);
+    if (!reason && !rec.partial) saveRecord({ ...rec, aside, deleting: true });
+  } catch (e) {
+    reason = `it could not be checked again (${e.code ?? e.message})`;
+  }
+  if (reason) {
+    const stays = rec.partial ? null : putBack(rec, aside);
+    log('kept', { reason, ...(stays && { left: aside }) });
+    return { status: 'kept', reason: stays ? `${reason}; ${stays}` : reason };
   }
   try {
     removeTree(aside);
@@ -106,8 +146,8 @@ function context(v, env, run, storage) {
   } };
 }
 
-/** Run the CLI; returns { code, out }. */
-export function main(argv, { env = process.env, run = runCommand, storage } = {}) {
+/** Run the CLI; returns { code, out }. `refuses`: a rename here fails while a file in the folder is open. */
+export function main(argv, { env = process.env, run = runCommand, storage, refuses = process.platform === 'win32' } = {}) {
   try {
     const v = parseArgs({ args: argv, options: OPTIONS, strict: true, allowPositionals: false }).values;
     if (!v.checkout) return { code: 2, out: 'error: give --checkout <dir>' };
@@ -115,8 +155,8 @@ export function main(argv, { env = process.env, run = runCommand, storage } = {}
     const all = readRecords(env);
     const made = context(v, env, run, storage);
     if (!made.ok) return { code: 2, out: `error: ${made.error}` };
-    const ctx = made.value;
-    const repo = keyOf(treeOf(ctx.repo)?.repo ?? ctx.repo);
+    const repo = keyOf(treeOf(made.value.repo)?.repo ?? made.value.repo);
+    const ctx = { ...made.value, repoKey: repo, refuses };
     const asked = (r) => (ctx.retiring.size ? r.worktree && ctx.retiring.has(keyOf(r.worktree)) : !r.repo || keyOf(r.repo) === repo);
     const seen = new Set();
     const folders = [];
@@ -129,7 +169,7 @@ export function main(argv, { env = process.env, run = runCommand, storage } = {}
       if (!fs.lstatSync(rec.dir, { throwIfNoEntry: false })) { if (removed(rec)) drop(rec); return { status: 'gone' }; }
       const verdict = judge(rec, readRecords(env), ctx);
       if (verdict.reason) return { status: 'kept', reason: verdict.reason };
-      return v.delete ? remove(rec, verdict.bytes, env, ctx) : { status: 'would delete', bytes: verdict.bytes };
+      return v.delete ? remove(rec, verdict, env, ctx) : { status: 'would delete', bytes: verdict.bytes };
     };
     if (v.delete) forgetNames(env); // so that the list does not keep the names of deleted records
     if (v.delete) forgetOpen(env);
@@ -140,9 +180,14 @@ export function main(argv, { env = process.env, run = runCommand, storage } = {}
       let rec = found;
       let result;
       try {
-        // A deletion that ended early goes on where it left off.
-        if (rec.aside) rec = { ...rec, dir: rec.aside, key: keyOf(rec.aside), was: rec.key, partial: true };
-        result = one(rec);
+        // A deletion that ended early goes on where it left off; a folder that was only moved goes back and is judged anew.
+        let moved = null;
+        if (rec.deleting) rec = { ...rec, dir: rec.aside, key: keyOf(rec.aside), was: rec.key, partial: true };
+        else if (rec.aside) {
+          moved = v.delete ? putBack(rec, rec.aside) : `an interrupted run moved it to ${rec.aside}; the next one with --delete puts it back`;
+          rec = { ...rec, aside: undefined };
+        }
+        result = moved ? { status: 'kept', reason: moved } : one(rec);
       } catch (e) {
         result = { status: 'kept', reason: `it could not be checked (${e.code ?? e.message})` };
       }

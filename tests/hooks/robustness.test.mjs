@@ -101,7 +101,7 @@ describe('plugin wiring', () => {
     ]);
     assert.deepEqual(pick('UserPromptSubmit'), [[null, 'prompt-reminder.mjs']]);
     assert.deepEqual(pick('Stop'), [[null, 'request-queue.mjs']]);
-    assert.deepEqual(pick('PermissionDenied'), [['Agent|Task|SendMessage|mcp__imperium__start_session|mcp__imperium__send_message', 'writer-cap.mjs']]);
+    assert.deepEqual(pick('PermissionDenied'), [['Agent|Task|SendMessage|mcp__imperium__start_session|mcp__imperium__send_message', 'writer-cap.mjs'], ['Bash|PowerShell', 'output-trim.mjs']]);
     assert.deepEqual(pick('PostToolUseFailure'), [['Bash|PowerShell', 'output-trim.mjs']]);
     assert.equal(hooks.PostToolUseFailure[0].hooks[0].async, true);
     assert.equal(path.basename(hooks.SubagentStart[0].hooks[1].args[0]), 'writer-cap.mjs');

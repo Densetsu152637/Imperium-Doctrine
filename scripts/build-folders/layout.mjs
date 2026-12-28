@@ -9,6 +9,36 @@ import { keyOf, plain, within } from '../hooks/lib/build-record.mjs';
 const MARKER = /^Signature: 8a477f597d28d172789f06886806bc55\r?\n# This file is a cache directory tag created by cargo\./;
 export const isMarker = (file) => Boolean(fs.lstatSync(file, { throwIfNoEntry: false })?.isFile()) && MARKER.test(fs.readFileSync(file, 'utf8'));
 
+/**
+ * Everything in a folder, read without following a link: [{ rel, folder }] and [{ rel, size, mtimeMs, ctimeMs, ino, link }].
+ * It is also the folder's fingerprint: `ctimeMs` shows a write whose file time was set back, and moving the folder changes none of it.
+ */
+export function walk(root) {
+  const entries = [];
+  const stack = [''];
+  while (stack.length) {
+    const at = stack.pop();
+    for (const e of fs.readdirSync(path.join(root, at), { withFileTypes: true })) {
+      const rel = at ? `${at}/${e.name}` : e.name;
+      const file = path.join(root, rel);
+      if (e.isDirectory() && !e.isSymbolicLink()) {
+        stack.push(rel);
+        entries.push({ rel, folder: true });
+      } else {
+        const { size, mtimeMs, ctimeMs, ino } = fs.lstatSync(file);
+        entries.push({ rel, size, mtimeMs, ctimeMs, ino, link: e.isSymbolicLink() ? fs.readlinkSync(file) : null });
+      }
+    }
+  }
+  return entries;
+}
+const lines = (entries) => entries.map((e) => JSON.stringify(e)).sort();
+/** True when two walks of one folder read the same. */
+export function sameTree(a, b) {
+  const [x, y] = [lines(a), lines(b)];
+  return x.length === y.length && x.every((line, i) => line === y[i]);
+}
+
 const HASH = '[0-9a-f]{16}';
 /** Cargo makes one of these in each `<profile>` or `<triple>/<profile>` folder; the names of those are free. */
 const PROFILE_SIGNS = ['.cargo-lock', '.cargo-build-lock', '.cargo-artifact-lock', '.fingerprint'];

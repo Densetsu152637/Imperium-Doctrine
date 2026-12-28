@@ -66,7 +66,7 @@ function setup({ merged = true } = {}) {
     return { ok: true, out: JSON.stringify(s.pulls) };
   };
   s.cli = (...args) => {
-    const r = main(['--checkout', main_, '--integration', 'origin/main', '--hardware-root', s.locks, ...args], { env, run: s.run, storage: path.join(at, 'storage.md') });
+    const r = main(['--checkout', main_, '--integration', 'origin/main', '--hardware-root', s.locks, ...args], { env, run: s.run, storage: path.join(at, 'storage.md'), refuses: s.refuses });
     return { code: r.code, out: r.out, folders: r.code === 2 ? [] : JSON.parse(r.out).folders };
   };
   s.retire = () => s.cli('--worktree', tree, '--delete');
@@ -591,6 +591,128 @@ test('a use recorded under another plugin installation is seen', () => {
   const tree2 = s.second();
   hook('PreToolUse', data('doctrine-inline'), tree2);
   assert.match(run()[0].reason, /also named by another/);
+});
+
+/** Do `act` while the running processes are listed for the `nth` time, which is after the content was read. */
+const whileListing = (s, act, nth = 1) => {
+  const { run } = s;
+  let n = 0;
+  s.run = (cmd, ...rest) => {
+    const listed = run(cmd, ...rest);
+    if (!['powershell', 'ps'].includes(cmd) || (n += 1) !== nth) return listed;
+    return act(listed) ?? listed;
+  };
+  return s;
+};
+const beside = (s) => fs.readdirSync(path.dirname(s.out)).filter((n) => n.includes('.deleting-')).map((n) => path.join(path.dirname(s.out), n));
+
+test('what is written into the folder after its content was read keeps it, back in its place', () => {
+  const app = (s) => path.join(s.out, 'debug', 'app.exe');
+  const cases = {
+    'a source': (s) => write(path.join(s.out, 'src', 'main.rs'), 'fn main() {}'),
+    'a build of another worktree': (s) => s.depInfo(s.other, s.out, 'other'),
+    'other text of the same length': (s) => write(app(s), '54321'),
+    'other text of the same length and time': (s) => {
+      const { atime, mtime } = fs.statSync(app(s));
+      write(app(s), '54321');
+      fs.utimesSync(app(s), atime, mtime);
+    },
+    'an empty folder': (s) => { fs.mkdirSync(path.join(s.out, 'mine')); },
+    'a link': (s) => link(path.join(s.out, 'debug'), path.join(s.out, 'latest')),
+    'a file less': (s) => fs.unlinkSync(path.join(s.out, 'debug', 'app.d')),
+  };
+  for (const [name, act] of Object.entries(cases)) {
+    const s = built();
+    s.other = s.second();
+    let left;
+    whileListing(s, () => { act(s); left = fs.readdirSync(s.out, { recursive: true }).sort(); });
+    s.kept(/changed while it was being judged/);
+    assert.deepEqual(fs.readdirSync(s.out, { recursive: true }).sort(), left, name);
+    assert.deepEqual(beside(s), [], name);
+  }
+});
+
+test('a command of the same worktree that starts while the folder is judged keeps it', () => {
+  const s = built();
+  whileListing(s, () => { s.note(); });
+  s.kept(/used it while it was being judged/);
+  assert.deepEqual(beside(s), []);
+  s.kept(/no known end/); // its run was not lost
+});
+
+test('where a rename does not refuse open files, the processes are asked again after it, and the content after them', () => {
+  const open = built();
+  open.refuses = false;
+  whileListing(open, () => ({ ok: true, out: `/bin/x\n${path.join(beside(open)[0], 'debug', 'app.exe')}` }), 2);
+  open.kept(/a running process uses it/);
+  assert.deepEqual(beside(open), []);
+  const wrote = built();
+  wrote.refuses = false;
+  whileListing(wrote, () => write(path.join(beside(wrote)[0], 'src', 'main.rs')), 2);
+  wrote.kept(/changed while it was being judged/);
+  assert.ok(fs.existsSync(path.join(wrote.out, 'src', 'main.rs')));
+  const quiet = built();
+  quiet.refuses = false;
+  assert.equal(quiet.retire().folders[0].status, 'deleted');
+});
+
+test('a folder whose place was taken stays beside it and is never taken for a half deleted one', () => {
+  const s = built();
+  s.refuses = false;
+  whileListing(s, () => { write(path.join(beside(s)[0], 'debug', 'notes'), 'mine'); write(path.join(s.out, 'new.txt')); }, 2);
+  s.kept(/changed while it was being judged.*its place is taken/);
+  const [aside] = beside(s);
+  s.kept(/its place is taken/);
+  assert.equal(fs.readFileSync(path.join(aside, 'debug', 'notes'), 'utf8'), 'mine');
+  fs.rmSync(s.out, { recursive: true });
+  s.kept(/holds something Cargo does not write \(.*notes\)/);
+  assert.deepEqual(beside(s), []);
+});
+
+test('a run that ended between the rename and the last check deletes nothing unchecked: the next one starts again', () => {
+  const s = built();
+  s.again(() => write(path.join(s.out, 'debug', 'notes'), 'mine'));
+  const aside = `${s.out}.deleting-1`;
+  saveRecord({ ...readRecords(s.env)[0], aside });
+  fs.renameSync(s.out, aside);
+  assert.match(s.cli('--worktree', s.tree).folders[0].reason, /an interrupted run moved it/);
+  assert.ok(fs.existsSync(aside), 'listing moves nothing');
+  s.kept(/holds something Cargo does not write \(.*notes\)/);
+  assert.equal(fs.readFileSync(path.join(s.out, 'debug', 'notes'), 'utf8'), 'mine');
+  fs.unlinkSync(path.join(s.out, 'debug', 'notes'));
+  assert.equal(s.retire().folders[0].status, 'deleted');
+});
+
+test('a worktree of another repository is never judged with the branches of this one', () => {
+  const theirs = built({ merged: false });
+  const here = setup();
+  const ask = () => main(['--checkout', here.main, '--integration', 'origin/main', '--hardware-root', theirs.locks, '--worktree', theirs.tree, '--delete'], { env: theirs.env, run: theirs.run, storage: path.join(theirs.at, 'storage.md') });
+  for (const gone of [false, true]) {
+    if (gone) git(theirs.main, 'worktree', 'remove', theirs.tree);
+    const [f] = JSON.parse(ask().out).folders;
+    assert.equal(f.status, 'kept');
+    assert.match(f.reason, /belongs to another repository/);
+    assert.ok(fs.existsSync(path.join(theirs.out, 'debug', 'app.exe')));
+  }
+  theirs.kept(/not shown as merged/);
+});
+
+test('a command the host reports as denied never ran: its run is dropped, and it made nothing', () => {
+  const s = setup();
+  const command = `cargo build --target-dir "${s.out}"`;
+  s.hook('PreToolUse', command, { id: 'denied' });
+  s.hook('PermissionDenied', command, { id: 'denied' });
+  s.hook('PreToolUse', command, { id: 'ran' });
+  s.files();
+  s.hook('PostToolUse', command, { id: 'ran' });
+  const [f] = s.retire().folders;
+  assert.equal(f.status, 'deleted', f.reason);
+  const byHand = setup();
+  const same = `cargo build --target-dir "${byHand.out}"`;
+  byHand.hook('PreToolUse', same, { id: 'denied' });
+  byHand.files();
+  byHand.hook('PermissionDenied', same, { id: 'denied' });
+  byHand.kept(/not known to be the folder/);
 });
 
 test('a refused deletion leaves the record as it was: later use from another worktree is seen', { skip: !WINDOWS && 'only Windows refuses the move' }, () => {
