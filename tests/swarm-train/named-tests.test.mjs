@@ -148,7 +148,7 @@ async function drive(w, state, nodes, { resume, agentLimit = 400, play = () => u
     reply.merged = units.filter((x) => w.holds(x.commit, reply.head)).map((x) => x.id);
     log.rows.push(...reply.tests.map((x) => ({ ...x, head: reply.head, compiles: reply.compiles })));
     log.ran.push({ head: reply.head, ran: reply.compiles ? reply.ran : [] });
-    if (reply.failures.length && reply.status === 'done' && reply.compiles) log.red.push(reply.head);
+    if (reply.failures.length && reply.status === 'done' && reply.compiles && reply.ran.length) { log.red.push(reply.head); log.mended = false; }
     record('join', prompt.match(/mark join "([^"]+)"/)[1], reply.head, reply, { 'repo-name': 'alpha' });
     return reply;
   };
@@ -189,6 +189,7 @@ async function drive(w, state, nodes, { resume, agentLimit = 400, play = () => u
     const touches = Boolean(own?.touches) || w.chance(0.15);
     const acceptance = input.acceptance.map((check) => ({ check, pass: !(touches && check.startsWith('no commit of this repair')) && ![...failed].some((id) => check.startsWith(`${id} fixed: `)) }));
     const guard = repair ? touches || flag(brief, 'guards') === 'yes' : flag(brief, 'security') === 'yes';
+    if (items.some((x) => x.test === 'T' && !failed.has(x.id))) log.mended = true;
     if (repair) {
       for (const x of items) if (!failed.has(x.id)) record('fixed', x.id, commit, { tests }, { security: touches ? 'yes' : 'no', guards: flag(brief, 'guards') });
     } else record('built', input.id, commit, { acceptance, needsProof: [], tests }, { branch: input.branch, area: flag(brief, 'area'), security: flag(brief, 'security'), deps: flag(brief, 'deps'), shares: flag(brief, 'shares') });
@@ -240,6 +241,7 @@ test('random runs: never finished while a named test lacks its pass; status agre
       resume = statusIn(w, state);
       if (!w.tips.has(TRAIN)) continue;
       assert.deepEqual(lackingIn(resume).sort(), lost(w), `seed ${seed}, part ${part}: status says what the log says`);
+      if (w.log.red.includes(w.at(TRAIN)) && !w.log.mended) assert.ok(resume.findings.some((x) => x.source === 'join' && x.key === 'T'), `seed ${seed}, part ${part}: a red test of this head is lost`);
       if (result.status !== 'finished') continue;
       assert.deepEqual([lost(w), w.log.red.includes(w.at(TRAIN))], [[], false], `seed ${seed}, part ${part}`);
       break;
