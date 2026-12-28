@@ -169,11 +169,19 @@ export function releaseTargets(state, holder) {
 }
 
 /**
- * Remove the worktrees this run recorded as made by itself whose head is in the joined train. The retire step refuses
- * anything with uncommitted work and never forces; branches stay.
+ * Whether the work of a started worktree is done and at this head. A head that the train holds says nothing alone: a builder
+ * that has just started stands on such a one. A forest is done when it was marked built, a repair when it marked an item
+ * fixed by a commit that its start did not hold yet.
  */
+function doneAt(state, entry, head, holds) {
+  if (readKind(state, 'built').some((mark) => mark.id === entry.id && holds(mark.sha, head))) return true;
+  return /^repair\//.test(entry.branch) && readKind(state, 'fixed').some((mark) => holds(mark.sha, head) && !holds(mark.sha, entry.sha));
+}
+
 /**
- * `holds(sha, ref)` answers from the history that `status` read, so a kept worktree costs no Git call. Removing one takes Git a
+ * Remove the worktrees this run recorded as made by itself whose work is done and in the joined train. One whose work is under
+ * way is never touched; `release` frees the forest of a builder that died. The retire step refuses anything with
+ * uncommitted work and never forces; branches stay. `holds(sha, ref)` answers from the history that `status` read, so a kept worktree costs no Git call. Removing one takes Git a
  * part of a second, so a call ends after `seconds` of it and names the rest `later`: the next one goes on there.
  */
 export function clean(state, { repo, train, head, holds = ancestry(repo, []).holds, seconds = 10 }) {
@@ -187,7 +195,8 @@ export function clean(state, { repo, train, head, holds = ancestry(repo, []).hol
     const entry = made.find((item) => samePath(item.worktree, tree.path) && item.branch === tree.branch);
     if (!entry) return [];
     if (removed && Date.now() - start >= Number(seconds) * 1000) return [{ id: entry.id, worktree: tree.path, status: 'later', reason: 'the next clean looks at it' }];
-    const { status, reason } = holds(tree.head, head) ? retireWorktree(inspect, { ...tree, branch: null }, { repo, cwd: process.cwd(), mergedHeads: new Set([tree.head]), dryRun: false }) : { status: 'retained', reason: 'head is not in the train' };
+    const why = !holds(tree.head, head) ? 'head is not in the train' : doneAt(state, entry, tree.head, holds) ? '' : 'its work is not marked done';
+    const { status, reason } = !why ? retireWorktree(inspect, { ...tree, branch: null }, { repo, cwd: process.cwd(), mergedHeads: new Set([tree.head]), dryRun: false }) : { status: 'retained', reason: why };
     if (status === 'retired') removed++;
     return [{ id: entry.id, worktree: tree.path, status, ...(reason ? { reason } : {}) }];
   });

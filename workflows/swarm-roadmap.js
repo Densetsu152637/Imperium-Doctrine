@@ -164,6 +164,8 @@ const unreadablePaths = (nodes) => nodes.map((n) => ({ node: n.id, paths: (n.pat
 const outsideOf = (item) => /^\s*(?:\[(manual|remote)\]|(manual|remote):)\s/i.exec(item)?.slice(1).find(Boolean).toLowerCase() || (/^\s*CI (?:gate )?(?:is )?green(?: \([^()]*\))?\.?\s*$/i.test(item) ? 'remote' : '')
 /** Those items of a forest, `check` in the words its builder answers. */
 const outsideItems = (nodes) => nodes.flatMap((n) => n.acceptance.map((item) => ({ check: n.forest ? `${n.id}: ${item}` : item, kind: outsideOf(item) }))).filter((x) => x.kind)
+/** An answer without the number that some builders put before a check. */
+const unnumbered = (text) => String(text).replace(/^\s*\d+[.)]\s+/, '')
 // swarm-train:outside:end
 // swarm-train:root-only:begin (the same text in scripts/swarm-train/state.mjs)
 // Agent rules, CI, host and build settings, secrets and Git's own files steer or protect every forest. No plan path opens
@@ -748,7 +750,7 @@ const note = (list, source, repo, forest, key = source) => {
 // What only hosted CI or a person can show is told for every built forest, whatever its builder answered. It is low, so it
 // starts no repair and holds no end back. A finding of a critic about the same item is a finding like any other.
 const noteOutside = (f) => outsideIn(f.n).forEach(({ check, kind }, i) => note([{ severity: 'low', where: f.branch, scenario: `${kind === 'manual' ? 'a person' : 'hosted CI or another machine'} has to show: ${check}`, fix: 'show it', test: check, outside: kind }], 'outside', f.repo, f.id, `outside-${slug(f.id)}-${i + 1}`))
-const isOutside = (f, check) => outsideIn(f.n).some((x) => slug(x.check) === slug(check))
+const isOutside = (f, check) => outsideIn(f.n).some((x) => slug(unnumbered(x.check)) === slug(unnumbered(check)))
 for (const f of F.values()) if (f.state === 'built') { f.prove = f.prove.filter((x) => !isOutside(f, x.check)); noteOutside(f) }
 const lacking = (repo) => lackingOf(statesOf(trains[repo]))
 // Two things about a named test are for root alone, and no repair: that a verifier holds it to pass rightly without its
@@ -1011,10 +1013,15 @@ const repairGroups = () => {
   return [...groups.values()].filter((group) => !jobs('repair').some((job) => job.group === group.key))
 }
 const descendants = (ids) => [...F.values()].filter((f) => ['building', 'built'].includes(f.state) && [...closure(f)].some((id) => ids.includes(id))).map((f) => f.id)
+// Repairers repeat a check in their own words or with its number, so the id of the item decides. Where an id has several
+// answers, one no is a no.
+const answersIn = (r, id) => (r?.acceptance || []).filter((item) => { const text = unnumbered(item.check).trim().replace(/^[`*"'[(]+/, ''); return text.startsWith(id) && !/^[\w-]/.test(text.slice(id.length)) })
+const saysYes = (r, id) => { const answers = answersIn(r, id); return answers.length > 0 && answers.every((item) => item.pass === true) }
+const UNTOUCHED = 'no commit of this repair changes'
 const repairNode = async (repo, label, branch, from, items, own) => {
   const watched = absent(repo).filter((f) => f !== own).map((f) => ({ forest: f.id, paths: f.n.paths?.length ? f.n.paths : 'unknown' }))
   const known = items.filter(guarded)
-  const untouched = `no commit of this repair changes ${BOUNDARY}${watched.length ? ', or a file of a security forest the brief lists' : ''}`
+  const untouched = `${UNTOUCHED} ${BOUNDARY}${watched.length ? ', or a file of a security forest the brief lists' : ''}`
   const checks = [...items.map((x) => `${x.id} fixed: ${x.scenario}`), untouched]
   const sources = [...new Set(items.map((x) => x.forest).filter(Boolean))]
   const users = descendants(sources)
@@ -1034,9 +1041,8 @@ const repairNode = async (repo, label, branch, from, items, own) => {
   }, from, { id: label, branch, buildOnly: true, forest: undefined, ...WRITER, ...(own?.worktree ? { worktree: own.worktree } : {}) }))
   for (const x of items) {
     x.attempts++
-    const answer = r?.acceptance?.find((item) => item.check === `${x.id} fixed: ${x.scenario}`)
-    if (r?.status !== 'built' || !answer) x.status = 'open'
-    else if (answer.pass) x.status = 'fixed'
+    if (r?.status !== 'built' || !answersIn(r, x.id).length) x.status = 'open'
+    else if (saysYes(r, x.id)) x.status = 'fixed'
     else Object.assign(x, { status: 'disputed', evidence: r.summary || '' })
     // The path decides that it is a matter for root, never the word of the repairer.
     const row = x.status === 'fixed' ? null : (r?.askedPaths || []).find((entry) => entry?.item === x.id && entry.path && rootAlone(sample.repo, entry.path))
@@ -1046,7 +1052,7 @@ const repairNode = async (repo, label, branch, from, items, own) => {
   if (r?.status !== 'built' || !r.commit || !items.some((x) => x.status === 'fixed')) return null
   trains[repo].unread.push(r.commit)
   // Without a clear answer the change counts as security code.
-  const quietly = r.acceptance?.find((item) => item.check === untouched)?.pass === true
+  const quietly = saysYes(r, UNTOUCHED)
   let boundary = quietly ? 'no' : 'yes'
   const change = `git diff ${from}...${r.commit}`
   for (const x of quietly ? known : items) answerFor(x, change, own)

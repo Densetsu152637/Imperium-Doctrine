@@ -202,9 +202,37 @@ test('clean removes only worktrees this run made whose forest is in the train', 
   const foreign = place('wt-foreign', 'foreign');
   mark({ state: own, kind: 'started', id: 'a', sha: a, branch: 'node/a', worktree: merged });
   mark({ state: own, kind: 'started', id: 'b', sha: b, branch: 'node/b', worktree: open });
+  for (const [id, sha] of [['a', a], ['b', b]]) mark({ state: own, kind: 'built', id, sha });
   clean(own, { repo, train: 'swarm/x', head });
   assert.deepEqual([merged, open, foreign].map((path) => existsSync(path)), [false, true, true]);
   assert.equal(git('rev-parse', 'node/a'), a, 'the branch stays');
+});
+
+test('clean never touches a worktree whose work is under way, also when the train holds its head', () => {
+  const own = join(base, 'cleaning-busy');
+  const place = (name, branch, from) => { const path = join(base, name); git('worktree', 'add', '-q', '-b', branch, path, from); return path; };
+  const inside = (path, file) => { writeFileSync(join(path, file), file); const at = (...args) => execFileSync('git', ['-C', path, ...args], { encoding: 'utf8' }).trim(); at('add', file); at('-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', 'commit', '-qm', file); return at('rev-parse', 'HEAD'); };
+  const start = (id, branch, path, sha) => mark({ state: own, kind: 'started', id, sha, branch, worktree: path });
+  // A builder and a repairer have just started: their heads are in the train, and nothing is done.
+  const builder = place('busy-new', 'node/new', head);
+  start('new', 'node/new', builder, head);
+  const repairer = place('busy-repair', 'repair/busy-1', head);
+  start('repair-1', 'repair/busy-1', repairer, head);
+  mark({ state: own, kind: 'fixed', id: 'critic-old-1', sha: a, security: 'no' });
+  const states = (result) => Object.fromEntries(result.map((x) => [x.id, x.status]));
+  assert.deepEqual(states(clean(own, { repo, train: 'swarm/x', head })), { new: 'retained', 'repair-1': 'retained' });
+  assert.deepEqual([builder, repairer].map((path) => existsSync(path)), [true, true]);
+  // Built and repaired, but joined only later.
+  const made = inside(builder, 'new');
+  mark({ state: own, kind: 'built', id: 'new', sha: made });
+  const fixed = inside(repairer, 'fix');
+  mark({ state: own, kind: 'fixed', id: 'critic-new-1', sha: fixed, security: 'no' });
+  assert.deepEqual(states(clean(own, { repo, train: 'swarm/x', head })), { new: 'retained', 'repair-1': 'retained' });
+  git('checkout', '-qb', 'swarm/busy', head);
+  git('merge', '-q', '--no-ff', '-m', 'join', 'node/new', 'repair/busy-1');
+  const joined = git('rev-parse', 'HEAD');
+  git('checkout', '-q', 'swarm/x');
+  assert.deepEqual(states(clean(own, { repo, train: 'swarm/busy', head: joined })), { new: 'retired', 'repair-1': 'retired' });
 });
 
 test('next-join gives root each joined state once and says when an audit is still owed', () => {
@@ -1391,6 +1419,9 @@ test('an item that only hosted CI can show holds no following train back, by the
   mark({ state: own, kind: 'join', id: 'o-r-1', sha: head, 'repo-name': 'o/r', file: reply('outside-join', { status: 'done', merged: ['a'], ran: ['unit'], compiles: true, failures: [] }) });
   const plan = (acceptance) => ({ repo, nodes: [{ id: 'a', acceptance }] });
   assert.deepEqual(earlierTrain(own, plan(['CI green'])).held, ['a']);
+  mark({ state: own, kind: 'built', id: 'a', sha: a, deps: '-', shares: '-', file: reply('outside-numbered', { acceptance: [{ check: '1. CI green', pass: false }], needsProof: [] }) });
+  mark({ state: own, kind: 'review', id: 'a', sha: a, file: reply('outside-again', { findings: [], coveredAll: true }) });
+  assert.deepEqual(earlierTrain(own, plan(['CI green'])).held, ['a'], 'its builder may number the answers');
   assert.throws(() => earlierTrain(own, plan(['the parser works'])), /open findings: acceptance-a-1/);
   assert.throws(() => earlierTrain(own, { repo }), /open findings: acceptance-a-1/);
 });

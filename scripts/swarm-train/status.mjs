@@ -6,7 +6,7 @@ import { unansweredFinding, unansweredOf } from './plan-kinds.mjs';
 import { askedPaths } from './ask-path.mjs';
 import { joinedForests, securityOf } from './security.mjs';
 import { lackingOf, namedFinding, namedRows, namedStates, reportOf } from './named-tests.mjs';
-import { ageOf, ancestry, chainOf, changedIn, gitIn, leftOpen, MOST_FILES, outsideItems, readEvents, readJson, readKind, sameCommit, SHA, slug } from './state.mjs';
+import { ageOf, ancestry, chainOf, changedIn, gitIn, leftOpen, MOST_FILES, outsideItems, readEvents, readJson, readKind, sameCommit, SHA, slug, unnumbered } from './state.mjs';
 
 export const numberOf = (entry) => Number(/-(\d+)$/.exec(entry.id)?.[1] || 0);
 export const joinsOf = (state, name, damaged) => readKind(state, 'join', damaged)
@@ -302,7 +302,7 @@ function openIn(state, last, joins, { repo, name, history, nodes }) {
   const { resume } = status({ state, repo, train: last.sha, name, history });
   const train = resume.trains[name.toLowerCase()];
   // What only hosted CI or a person can show, by the item of the plan, holds no later train back.
-  const outside = (x) => x.source === 'acceptance' && outsideItems(nodes.filter((n) => (n.forest || n.id) === x.forest)).some(({ check }) => slug(check) === slug(x.test));
+  const outside = (x) => x.source === 'acceptance' && outsideItems(nodes.filter((n) => (n.forest || n.id) === x.forest)).some(({ check }) => slug(unnumbered(check)) === slug(unnumbered(x.test)));
   const findings = resume.findings.filter((x) => x.severity !== 'low' && x.status !== 'fixed' && !outside(x)).map((x) => x.id);
   const lacking = lackingOf(namedStates(train.named, train.reports, train.exempt)).map((x) => x.id);
   const unheard = untakenRuns(state, name).filter((entry) => entry.failures?.length).map((entry) => entry.id);

@@ -1896,3 +1896,25 @@ test('a report whose suite does not fit is asked again once without another run 
     assert.ok(merges(twice.labels).length <= 6, String(merges(twice.labels)));
   }
 });
+
+test('the answer for an item counts by its id: numbered, shortened or reworded, it starts no second repair', async () => {
+  const ways = { exact: (check) => check, numbered: (check, i) => `${i + 1}. ${check}`, short: (check) => check.replace(/ fixed: .*/s, ' fixed'), id: (check) => check.replace(/ fixed: .*/s, ''), 'numbered id': (check, i) => `${i + 1}. ${check.replace(/ fixed: .*/s, '')}`, reworded: (check) => check.replace(/ fixed: .*/s, ' fixed (guard added)') };
+  const eleven = Array.from({ length: 11 }, (_, i) => fault({ scenario: `case ${i + 1} breaks` }));
+  for (const [name, say] of Object.entries(ways)) {
+    const { result, calls } = await run({ nodes: many(2) }, { agents: (_, { label }) => (label === 'critic:n1' ? { findings: eleven, coveredAll: true } : undefined),
+      child: (input, built) => (input.brief.startsWith('Repair') ? { ...built, acceptance: input.acceptance.map((check, i) => ({ check: say(check, i), pass: true })) } : undefined) });
+    assert.deepEqual([result.status, calls.filter((call) => call.input && /^Repair/.test(call.prompt)).length, calls.filter((call) => call.label.startsWith('audit')).length], ['finished', 1, 0], `${name}: ${result.why}`);
+  }
+  // An answer for item 11 is none for item 1, and a no stays a no.
+  const one = await run({ nodes: many(2) }, { agents: (_, { label }) => (label === 'critic:n1' ? { findings: eleven, coveredAll: true } : undefined),
+    child: (input, built) => (input.brief.startsWith('Repair') ? { ...built, acceptance: input.acceptance.slice(1).map((check, i) => ({ check: ways.id(check), pass: i !== 0 })) } : undefined) });
+  const repairs = one.calls.filter((call) => call.input && /^Repair/.test(call.prompt)).map((call) => (call.prompt.match(/"scenario":"case \d+ breaks/g) || []).map((x) => Number(x.match(/\d+/)[0])));
+  assert.deepEqual(repairs.slice(0, 2), [[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], [1]]);
+});
+
+test('a builder that numbers its answers makes no repair of an item that only a person or hosted CI can show', async () => {
+  const items = ['works', 'manual: looks right', 'CI green'];
+  const { result, calls } = await run({ nodes: [node('a', { acceptance: items }), node('b')] }, { child: (input, built) => (input.id === 'a' ? { ...built, acceptance: items.map((check, i) => ({ check: `${i + 1}. ${check}`, pass: i === 0 })) } : undefined) });
+  assert.equal(calls.filter((call) => call.input && /^Repair/.test(call.prompt)).length, 0);
+  assert.deepEqual([result.status, result.open.map((x) => x.standing)], ['finished', ['manual', 'remote']]);
+});
