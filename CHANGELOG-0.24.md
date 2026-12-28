@@ -4,12 +4,17 @@ Earlier releases appear in [CHANGELOG-0.23.md](CHANGELOG-0.23.md).
 
 ### 0.24.2
 
-For users, in short: a swarm train no longer removes a worktree that is still in use, and no longer repeats repairs that were done.
+For users, in short: a swarm train shows with one build per forest that its security tests fail without the code they guard, removes no worktree in use, and repeats no finished repair.
+
+#### Changed
+
+- **One build per forest shows that guarded tests fail without their change.** Before, a merger took each change out by hand, and 115 of 202 tests of a real run stayed unproven. Now the builder records an undo (`swarm-train.mjs undo`): a checked patch that switches off what its tests prove. The join gets the exact commands, builds once and sees each fail, within `proofMinutes` (20); the next join does the rest. A failed undo goes back to a repairer. The rule is as strict as before.
+- **A join without its lease queues for the lock when nothing else is left**, instead of ending the run after three quick refusals.
 
 #### Fixed
 
-- **A join no longer removes the worktree of a builder or repairer that has just started.** `swarm-train.mjs clean` took a head that the train holds for finished work, and a new worktree stands on such a head. Now a forest has to be marked built, and a repair has to have marked an item fixed by a commit of its own, before its worktree goes.
-- **A finished repair is not done again.** The engine compared the answers of a repairer with the full wording of each check, and most repairers shorten or number it. Their work then counted as undone: a second repairer started, and the commits of the first were not joined until a resume. The id of the item decides now. In the same way a numbered answer of a builder no longer makes a repair of an item that only hosted CI or a person can show.
+- **A join no longer removes the worktree of a builder or repairer that has just started.** `swarm-train.mjs clean` now asks for a built forest, or an item fixed by a commit of the repair itself.
+- **A finished repair is not done again.** The id of an item decides which check a repairer answered, no longer the full wording, which most shorten.
 
 ### 0.24.1
 
