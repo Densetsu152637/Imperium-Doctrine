@@ -174,9 +174,11 @@ export function main(argv, { env = process.env, run = runCommand, storage, refus
     if (v.delete) forgetNames(env); // so that the list does not keep the names of deleted records
     if (v.delete) forgetOpen(env);
     all.filter((r) => ended(r) || (r.unknown && !r.worktree && !all.some((f) => !f.unknown && f.at <= r.at))).forEach(drop);
-    for (const found of all.filter((r) => !r.unknown && asked(r))) {
-      if (seen.has(found.key)) continue;
-      seen.add(found.key);
+    // A folder that lies aside comes first, and each one counts: it goes back before another record of its place is judged.
+    const last = (r) => Number(!r.aside);
+    for (const found of all.filter((r) => !r.unknown && asked(r)).sort((a, b) => last(a) - last(b))) {
+      if (!found.aside && seen.has(found.key)) continue;
+      if (!found.deleting) seen.add(found.key); // the rest of a deletion says nothing about what lies in its place now
       let rec = found;
       let result;
       try {

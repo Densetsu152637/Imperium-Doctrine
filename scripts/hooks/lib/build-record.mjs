@@ -325,7 +325,9 @@ export function confirm({ dir, source, session, agent, call, background, used, f
   const { heads, ...moves } = !old.worktree ? {} : movesSince(tree?.root === old.worktree ? start : null, tree);
   // A build replaces what the ones before it left; a command that may not have built, or ran beside another, does not.
   const adds = used || runs.some((r, i) => i !== mine && (!r.to || r.to >= from));
-  return saveRecord({ ...old, runs, ...moves, ...(heads && { heads: [...new Set([...(adds ? old.heads ?? [] : []), ...heads])] }), ...(made && { id: identity(st) }), file }, true);
+  const join = (list, more) => [...new Set([...(list ?? []), ...more])];
+  // `stood` is never replaced: one of its commits may live on in another branch.
+  return saveRecord({ ...old, runs, ...moves, ...(heads && { heads: join(adds ? old.heads : [], heads), stood: join(old.stood ?? old.heads, heads) }), ...(made && { id: identity(st) }), file }, true);
 }
 
 /** The host refused the command, so it never ran: its run says nothing, and what lies there now is not its work. */

@@ -192,14 +192,41 @@ export function scan(rec) {
   }
 }
 
-/** A merged pull request of the branch into the base: with this head, or, when the branch is gone, holding every commit the last build may have read. */
+/** The commits of a merged pull request of the branch into the base, or null: with this head, or, when the branch is gone, holding every commit the last build may have read. */
 function mergedPull(rec, ctx, head) {
   const r = ctx.run('gh', ['pr', 'list', '--state', 'merged', '--head', rec.branch, '--base', ctx.base, '--json', `headRefOid,isCrossRepository${head ? '' : ',commits'}`], { cwd: ctx.repo });
-  if (!r.ok) return false;
+  if (!r.ok) return null;
   const inBase = (oid) => ctx.run('git', ['merge-base', '--is-ancestor', oid, ctx.integration], { cwd: ctx.repo }).ok; // where a new branch began
   try {
-    return JSON.parse(r.out).some((p) => !p.isCrossRepository && (head ? p.headRefOid === head : Boolean(rec.head) && [rec.head, ...(rec.heads ?? [])].every((oid) => p.commits.some((c) => c.oid === oid) || (oid !== rec.head && inBase(oid)))));
-  } catch { return false; }
+    const pull = JSON.parse(r.out).find((p) => !p.isCrossRepository && (head ? p.headRefOid === head : Boolean(rec.head) && [rec.head, ...(rec.heads ?? [])].every((oid) => p.commits.some((c) => c.oid === oid) || (oid !== rec.head && inBase(oid)))));
+    return pull ? (pull.commits ?? []).map((c) => c.oid) : null;
+  } catch { return null; }
+}
+
+/**
+ * Why a commit the folder may be built from is not merged with its branch, or null: another branch, here or on a remote
+ * (there also one of the same name), or a worktree without a branch holds it and is not merged. `own`: commits that are
+ * merged with the branch, as is all before `head`. A commit that nothing holds any more was taken back.
+ */
+function elsewhereReason(rec, ctx, head, own) {
+  const failed = 'Git could not say which branches hold the commits it was built from';
+  const outside = (tips, ...merged) => ctx.run('git', ['rev-list', ...tips, '--not', ctx.integration, ...merged], { cwd: ctx.repo });
+  const stood = [...new Set([rec.head, ...(rec.stood ?? rec.heads ?? [])])].filter((oid) => oid && !own.includes(oid));
+  if (!stood.length) return null;
+  const left = outside(stood, ...(head ? [head] : []));
+  if (!left.ok) return failed;
+  const listed = new Set(left.out.split(/\s+/));
+  const oids = stood.filter((oid) => listed.has(oid));
+  if (!oids.length) return null;
+  const refs = ctx.run('git', ['for-each-ref', '--format=%(refname:short)', '--no-merged', ctx.integration, ...oids.flatMap((oid) => ['--contains', oid]), 'refs/heads', 'refs/remotes'], { cwd: ctx.repo });
+  if (!refs.ok) return failed;
+  let holder = refs.out.split(/\r?\n/)[0];
+  for (const w of holder ? [] : ctx.worktrees.filter((x) => !x.branch && x.head)) {
+    const held = outside([w.head]);
+    if (!held.ok) return failed;
+    if (held.out.split(/\s+/).some((oid) => oids.includes(oid))) holder = `the worktree ${w.path}`;
+  }
+  return holder ? `built from a commit of ${holder}, which is not merged` : null;
 }
 
 /** The branch must be merged now, and a worktree that still exists must be the one being retired, clean and unlocked. */
@@ -224,7 +251,8 @@ function mergeReason(rec, ctx) {
     if (tip.ok) head = tip.out;
   }
   const byMerge = head && shownMerged(ctx.run, { head, branch: rec.branch }, { repo: ctx.repo, integration: ctx.integration, useGh: false });
-  if (byMerge || mergedPull(rec, ctx, head)) return null;
+  const pulled = byMerge ? [] : mergedPull(rec, ctx, head);
+  if (pulled) return elsewhereReason(rec, ctx, head, pulled);
   if (!head) return `${rec.branch} is gone, and no merged pull request into ${ctx.base} holds the commit it was built from`;
   return `${rec.branch} is not shown as merged into ${ctx.integration}`;
 }

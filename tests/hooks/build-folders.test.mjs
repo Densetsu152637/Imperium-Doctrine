@@ -683,6 +683,33 @@ test('a run that ended between the rename and the last check deletes nothing unc
   assert.equal(s.retire().folders[0].status, 'deleted');
 });
 
+test('a folder that was moved aside is handled before another record of its place, whichever comes first', () => {
+  for (const name of ['0.json', 'zz.json']) for (const deleting of [undefined, true]) {
+    const s = built();
+    const aside = `${s.out}.deleting-1`;
+    saveRecord({ ...readRecords(s.env)[0], aside, deleting });
+    fs.renameSync(s.out, aside);
+    const second = s.second();
+    s.hook('PreToolUse', `cargo build --target-dir "${s.out}"`, { cwd: second });
+    s.files();
+    s.hook('PostToolUse', `cargo build --target-dir "${s.out}"`, { cwd: second });
+    const other = readRecords(s.env).find((r) => r.branch === 'second');
+    fs.renameSync(other.file, path.join(recordsDir(s.env), name)); // the order of the file names is chance
+    const list = (...args) => s.cli(...args).folders.map((f) => [f.branch, f.status, f.reason]);
+    if (deleting) { // what is left of the old folder and the new one in its place are each listed; both worktrees are there
+      assert.deepEqual(s.cli('--delete').folders.map((f) => [f.branch, f.path, f.status]), [['work', aside, 'kept'], ['second', s.out, 'kept']]);
+      assert.ok([aside, s.out].every((dir) => fs.existsSync(path.join(dir, 'debug', 'app.exe'))));
+      continue;
+    }
+    assert.match(list('--delete')[0][2], /it lies at .*deleting-1, because its place is taken/);
+    fs.rmSync(s.out, { recursive: true });
+    assert.match(list()[0][2], /an interrupted run moved it to .*deleting-1/);
+    assert.match(list('--delete')[0][2], /also named by another worktree/);
+    assert.ok(fs.existsSync(path.join(s.out, 'debug', 'app.exe')), 'back in its place');
+    assert.deepEqual(beside(s), []);
+  }
+});
+
 test('a worktree of another repository is never judged with the branches of this one', () => {
   const theirs = built({ merged: false });
   const here = setup();
@@ -969,6 +996,110 @@ test('when Git does not show what a command did to the branch, the folder is kep
   const left = built(); // the command itself removed the worktree
   chained(left, `cargo build --target-dir "${left.out}"; cd ../main; git worktree remove ../tree`, () => { left.files(); git(left.main, 'worktree', 'remove', left.tree); });
   left.kept(/does not show from which commits/);
+});
+
+/** Merge the branch `work` as it is now, and push. */
+const land = (s) => { git(s.main, 'merge', '--no-ff', '-m', 'land', 'work'); git(s.main, 'push', 'origin', 'main'); };
+/** One recorded build of the worktree, through the hooks. */
+const build = (s, act = () => s.files()) => chained(s, `cargo build --target-dir "${s.out}"`, act);
+/** Built from a commit that `act` then leaves to another branch; `work` without it is merged. */
+const split = (act) => {
+  const s = setup({ merged: false });
+  const one = git(s.tree, 'rev-parse', 'HEAD');
+  commit(s, 'extra');
+  build(s);
+  act(s);
+  git(s.tree, 'reset', '--hard', one);
+  land(s);
+  return { s, one };
+};
+const OF_NEXT = /built from a commit of next, which is not merged/;
+
+test('a merged branch does not take the build of a commit that lives on another unmerged branch', () => {
+  const trial = setup({ merged: false });
+  git(trial.tree, 'switch', '-c', 'next');
+  commit(trial, 'next');
+  git(trial.tree, 'switch', 'work');
+  chained(trial, `git merge --ff-only next && cargo build --target-dir "${trial.out}"; git reset --hard ORIG_HEAD`, () => {
+    git(trial.tree, 'merge', '--ff-only', 'next');
+    trial.files();
+    git(trial.tree, 'reset', '--hard', 'ORIG_HEAD');
+  });
+  land(trial);
+  keptAlways(trial, OF_NEXT);
+
+  keptAlways(split((s) => git(s.tree, 'branch', 'next')).s, OF_NEXT);
+  // Only the remote has it: also under the branch's own name, that branch is not merged there.
+  keptAlways(split((s) => git(s.tree, 'push', 'origin', 'work:next')).s, /built from a commit of origin\/next, which is not merged/);
+  keptAlways(split((s) => git(s.tree, 'push', 'origin', 'work')).s, /built from a commit of origin\/work, which is not merged/);
+  // Another worktree works on it without a branch.
+  keptAlways(split((s) => git(s.main, 'worktree', 'add', '--detach', path.join(s.at, 'loose'), 'work')).s, /built from a commit of the worktree .*loose, which is not merged/);
+
+  const again = setup({ merged: false });
+  build(again);
+  git(again.main, 'worktree', 'remove', again.tree);
+  git(again.main, 'branch', '-m', 'work', 'next');
+  git(again.main, 'switch', '-c', 'work');
+  write(path.join(again.main, 'new.txt'));
+  git(again.main, 'add', '.');
+  git(again.main, 'commit', '-m', 'new');
+  git(again.main, 'switch', 'main');
+  land(again);
+  again.kept(OF_NEXT);
+});
+
+test('a later command that builds nothing does not hide the commit of another unmerged branch', () => {
+  const { s, one } = split((x) => git(x.tree, 'branch', 'next'));
+  chained(s, `cargo metadata --target-dir "${s.out}"`, () => {});
+  keptAlways(s, OF_NEXT);
+  git(s.main, 'branch', '-D', 'work');
+  s.pulls = [{ headRefOid: one, commits: [{ oid: one }] }];
+  s.kept(OF_NEXT);
+});
+
+test('when Git cannot say which branches hold a commit it was built from, the folder is kept', () => {
+  for (const name of ['rev-list', 'for-each-ref']) {
+    const { s } = split(() => {});
+    const run = s.run;
+    s.run = (cmd, args, opts) => (args[0] === name && !args.includes('--first-parent') ? { ok: false, out: 'no' } : run(cmd, args, opts));
+    s.kept(/could not say which branches hold/);
+    s.run = run;
+    assert.equal(s.retire().folders[0].status, 'deleted', 'the commit was only taken back');
+  }
+});
+
+test('a merged branch loses its folder after a rebase, and with an unmerged branch stacked on it', () => {
+  const deleted = (s) => { const [f] = s.retire().folders; assert.equal(f.status, 'deleted', f.reason); };
+  const rebased = setup({ merged: false });
+  build(rebased);
+  write(path.join(rebased.main, 'other.txt'));
+  git(rebased.main, 'add', '.');
+  git(rebased.main, 'commit', '-m', 'other');
+  git(rebased.tree, 'rebase', 'main');
+  land(rebased);
+  deleted(rebased);
+
+  const stacked = () => {
+    const s = setup({ merged: false });
+    build(s);
+    git(s.tree, 'switch', '-c', 'next');
+    commit(s, 'next');
+    git(s.tree, 'switch', 'work');
+    return s;
+  };
+  for (const removed of [false, true]) {
+    const s = stacked();
+    land(s);
+    if (removed) git(s.main, 'worktree', 'remove', s.tree);
+    deleted(s);
+  }
+  // A squash merge leaves the commits outside the base; the pull request holds them, with the branch or without it.
+  for (const without of [false, true]) {
+    const s = stacked();
+    const one = git(s.tree, 'rev-parse', 'HEAD');
+    if (without) gone(s, one); else s.pulls = [{ headRefOid: one }];
+    deleted(s);
+  }
 });
 
 test('a folder moved into the named place was not made by the command; one it made again was', async () => {
