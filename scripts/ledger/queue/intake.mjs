@@ -14,6 +14,7 @@ import { readNew } from './transcript.mjs';
 export const MAX_REFUSALS = 2;
 const LINE_MAX = 420;
 const NAMED = 8;
+const REST_TOTAL = 256 * 1024;
 const SAME_MESSAGE_MS = 6 * 3600 * 1000;
 const FIRST_LOOK_MS = 5 * 60 * 1000;
 const WAKE_TEXT = 20000;
@@ -66,6 +67,25 @@ function dropRecorded(state, match) {
 }
 
 /**
+ * The full texts that fit in the queue file, which must stay readable (1 MB). Those of finished items make room first;
+ * one that still does not fit is replaced by a line that says so.
+ */
+function keepable(state, rest) {
+  let used = [...rest, ...state.items.map((i) => i.rest)].reduce((sum, text) => sum + (text?.length ?? 0), 0);
+  for (const item of state.items) {
+    if (used <= REST_TOTAL) break;
+    if (!item.rest || isOpen(item)) continue;
+    used -= item.rest.length;
+    delete item.rest;
+  }
+  return rest.map((text) => {
+    if (!text || used <= REST_TOTAL) return text;
+    used -= text.length;
+    return 'not kept, the queue file is full: read the message';
+  });
+}
+
+/**
  * Turn a new item that lists several requests into one item per request, closing the original as split. When the queue
  * has no room for all of them it stays whole. Returns the items that are now open for this message.
  */
@@ -73,7 +93,11 @@ function divide(state, item, parts, now) {
   if (!parts || openItems(state).length + parts.length - 1 > MAX_OPEN) return [item];
   Object.assign(item, { state: 'split', auto: 1 });
   const flags = Object.fromEntries(['hook', 'log', 'carried'].filter((k) => item[k]).map((k) => [k, item[k]]));
-  const made = parts.map((text) => addItem(state, { text, from: item.id, part: 1, kind: 'request', ...flags }, now));
+  const full = keepable(state, parts.rest ?? []);
+  const made = parts.map((text, i) => {
+    const rest = full[i];
+    return addItem(state, { text, from: item.id, part: 1, kind: 'request', ...flags, ...(rest ? { rest } : {}) }, now);
+  });
   item.note = `into ${ranges(made.map((i) => i.id))}`;
   return made;
 }

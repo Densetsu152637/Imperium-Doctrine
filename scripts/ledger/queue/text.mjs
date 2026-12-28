@@ -56,6 +56,26 @@ const clean = (value) => String(value ?? '').replace(/^\uFEFF/, '').replace(/\r\
 /** Text with obvious credentials replaced. Callers cap the length: several patterns need quadratic time. */
 export const redact = (value) => SECRETS.reduce((text, re) => text.replace(re, '[redacted]'), String(value ?? ''));
 
+/**
+ * `redact` for a long text, in pieces the patterns handle quickly. The pieces are cut at white space, and a second pass
+ * with shifted cuts catches a credential that the first one divided.
+ */
+export function redactLong(value) {
+  const pass = (text, first) => {
+    let out = '';
+    for (let at = 0, size = first; at < text.length; size = REDACT_CAP) {
+      const slice = text.slice(at, at + size);
+      const space = at + size < text.length ? Math.max(slice.lastIndexOf(' '), slice.lastIndexOf('\n')) : -1;
+      const piece = space > size / 4 ? slice.slice(0, space + 1) : slice;
+      out += redact(piece);
+      at += piece.length;
+    }
+    return out;
+  };
+  const whole = String(value ?? '').replace(SECRETS[0], '[redacted]');
+  return pass(pass(whole, REDACT_CAP), REDACT_CAP / 2);
+}
+
 /** One line of at most `max` characters, credentials removed before the cut. */
 export function oneLine(value, max = EXCERPT_MAX) {
   const flat = String(value ?? '').slice(0, OWN_CAP).replace(/\s+/g, ' ').trim();

@@ -26,7 +26,8 @@ const set = (item, fields, now) => {
 
 const row = (i) => {
   const detail = [i.on && `on ${i.on}`, i.due && `DUE: ${i.due}`, i.next && `next: ${i.next}`, i.note].filter(Boolean).join('; ');
-  return `${i.id} [${i.state}] ${new Date(i.created).toISOString().slice(0, 16)}Z ${i.text}${detail ? ` | ${detail}` : ''}`;
+  const full = i.rest ? `\n    full text: ${i.rest.replaceAll('\n', '\n    ')}` : '';
+  return `${i.id} [${i.state}] ${new Date(i.created).toISOString().slice(0, 16)}Z ${i.text}${detail ? ` | ${detail}` : ''}${full}`;
 };
 
 function list(session, flags, env) {
@@ -97,7 +98,7 @@ function claim(ref, flags, session, env, now) {
   const item = other.items.find((i) => i.id === id && isOpen(i));
   if (!item) return err(`no open item ${id} in session ${from}`);
   const note = oneLine(`to session ${session}${flags.ended ? `: ${flags.ended}` : ''}`, TEXT_MAX);
-  const pick = ({ text, h, mid, sent }) => ({ text, h, mid, sent, kind: 'request' });
+  const pick = ({ text, h, mid, sent, rest }) => ({ text, h, mid, sent, ...(rest ? { rest } : {}), kind: 'request' });
   return update(session, (state, info) => {
     const [copy] = moveOver(state, from, [item], { pick, note, save: info.save, env, now, waitMs: 3000 });
     return copy ? ok(`claimed ${ref} as ${copy.id}`) : err(`${ref} was not claimed: it closed meanwhile, or this queue is full`);

@@ -8,7 +8,7 @@ For users, in short: a message that lists several requests is now saved as one r
 
 #### Changed
 
-- The request queue splits an owner message with a list of requests into one item per point, under its heading and with its details; a request before or after the list is an item of its own, and the original is closed as split (`into q2-q8`). Lists in pasted text, code blocks, quotes and messages of agents, plugins or other sessions do not count, and a list that is not a list of requests (steps, answers, options, examples, a single point) stays one item. See [request queue](hooks/request-queue.md#one-item-per-request).
+- The request queue splits an owner message with a list of requests into one item per point, under its heading and with its details; other text before or after the list is an item of its own (only thanks and a bare announcement are left out), the full words of a cut or over-limit point are kept and shown by `queue list`, and the original is closed as split (`into q2-q8`). Lists in pasted text, code blocks, quotes and messages of agents, plugins or other sessions do not count, and a list that is not a list of requests (steps, answers, options, examples, a single point) stays one item. See [request queue](hooks/request-queue.md#one-item-per-request).
 
 #### Fixed
 

@@ -5,6 +5,7 @@ import { after, describe, test } from 'node:test';
 import { makeTmp, rmTmp } from '../hooks/helpers.mjs';
 import { onPrompt, onStop } from '../../scripts/ledger/queue/intake.mjs';
 import { requestsOf } from '../../scripts/ledger/queue/replies.mjs';
+import { queueCommand } from '../../scripts/ledger/queue/commands.mjs';
 import { MAX_PARTS } from '../../scripts/ledger/queue/split.mjs';
 import { readState } from '../../scripts/ledger/queue/state.mjs';
 import { log, taskNote } from './queue-fixtures.mjs';
@@ -21,6 +22,7 @@ function world() {
   fs.writeFileSync(transcript, '');
   const common = { session_id: 's1', transcript_path: transcript, cwd: 'C:/work' };
   return {
+    env,
     write: (...records) => fs.appendFileSync(transcript, records.map((r) => `${JSON.stringify(r)}\n`).join('')),
     prompt: (prompt) => onPrompt({ ...common, hook_event_name: 'UserPromptSubmit', prompt }, env),
     stop: () => onStop({ ...common, hook_event_name: 'Stop', stop_hook_active: false, last_assistant_message: 'No change.' }, env),
@@ -98,7 +100,7 @@ describe('a message that lists several requests', () => {
     const many = Array.from({ length: 40 }, (_, i) => `- fix problem number ${i + 1}`).join('\n');
     const parts = partsOf(many);
     assert.equal(parts.length, MAX_PARTS);
-    assert.match(parts.at(-1), /^11 more requests over the limit of 30, read the message: fix problem number 30 \| /);
+    assert.match(parts.at(-1), /^11 more requests over the limit of 30, full text in queue list: fix problem number 30 \| /);
     const long = partsOf(`- fix a\n- fix b\n\n${'word '.repeat(8000)}\n- fix c`);
     assert.match(long.at(-1), /past 32 KB/);
   });
@@ -137,5 +139,71 @@ describe('what stays one item', () => {
       w.prompt(text);
       assert.deepEqual(w.items(), [], text);
     }
+  });
+});
+
+describe('nothing the owner wrote is lost', () => {
+  const list = '- fix the icon\n- add a tooltip';
+  const two = ['fix the icon', 'add a tooltip'];
+  test('a complaint before or after the list that names no verb is an item', () => {
+    const gripe = 'The export takes forever on big projects. Same for the import.';
+    assert.deepEqual(partsOf(`${list}\n\n${gripe}`), [...two, gripe]);
+    assert.deepEqual(partsOf(`${gripe}\n\n${list}`), [gripe, ...two]);
+  });
+  test('a long lead-in, a condition and a rule line', () => {
+    const long = 'The export of the big projects takes forever on my laptop lately';
+    assert.deepEqual(partsOf(`${long}:\n${list}`), [long, ...two]);
+    assert.deepEqual(partsOf(`Fix these before the release:\n${list}`), two.map((t) => `Fix these before the release: ${t}`));
+    assert.deepEqual(partsOf(`${list}\n\n---\n\nThanks!`), two);
+  });
+  test('terse points under a heading or an asking lead-in split', () => {
+    assert.deepEqual(partsOf('settings modal:\n* dark mode toggle\n* bigger font\nside bar:\n* collapse button\n* search box'),
+      ['settings modal: dark mode toggle', 'settings modal: bigger font', 'side bar: collapse button', 'side bar: search box']);
+    assert.equal(partsOf('settings modal:\n* add search\n* bigger font\n* dark mode\n* font size')?.length, 4);
+    assert.deepEqual(partsOf('Please fix these:\n- close button\n- search box\n- font size'), ['close button', 'search box', 'font size']);
+    assert.equal(partsOf('Please fix these:\n1. close button\n2. search box')?.length, 2);
+  });
+  test('the exceptions hold without a colon', () => {
+    for (const text of [
+      'Release it, do this\n1. run the tests\n2. tag the version\n3. upload the build',
+      'Should we add a cache or an index?\n- add a cache\n- add an index',
+      'Which is better?\n\n1. keep the sidebar\n2. remove the sidebar',
+      `The tester said\n${list}`,
+      `Make names shorter, for example\n${list}`,
+      `We could\n${list}`,
+      'Fix the crash. Here is what happens:\n1. I open the app\n2. I click save\n3. the window closes',
+      'To reproduce the crash:\n1. open the settings\n2. click save\n3. wait ten seconds',
+    ]) assert.equal(partsOf(text), null, text);
+  });
+  test('points keep their heading, with a verb or without a colon', () => {
+    assert.deepEqual(partsOf('Fix the settings modal:\n* the close button\n* the search box'),
+      ['Fix the settings modal: the close button', 'Fix the settings modal: the search box']);
+    assert.deepEqual(partsOf('Settings modal\n* fix the close button\n* add a search box\n\nSide bar\n* make it collapsible'),
+      ['Settings modal: fix the close button', 'Settings modal: add a search box', 'Side bar: make it collapsible']);
+  });
+  const rows = (w) => open(w).map((i) => i.rest ?? i.text).join('\n');
+  test('every point over the limit stays readable in the queue', () => {
+    const w = world();
+    w.prompt(Array.from({ length: 40 }, (_, i) => `- fix problem number ${i + 1}`).join('\n'));
+    for (let n = 1; n <= 40; n++) assert.match(rows(w), new RegExp(`fix problem number ${n}\\b`));
+    assert.match(queueCommand(['list'], { env: w.env }).value, /fix problem number 40/);
+  });
+  test('a long point stays readable and redacted', () => {
+    const w = world();
+    const tail = 'and the last words of the long point';
+    w.prompt(`- fix the login ${'very '.repeat(900)}password: hunter2secret ${tail}\n- add a tooltip`);
+    assert.match(rows(w), new RegExp(tail));
+    assert.doesNotMatch(JSON.stringify(w.items()), /hunter2secret/);
+  });
+  test('text past 32 KB stays readable', () => {
+    const w = world();
+    w.prompt(`- fix a\n- fix b\n\n${'word '.repeat(8000)}\n- fix the very last thing`);
+    assert.match(rows(w), /fix the very last thing/);
+  });
+  test('many long messages leave the queue file readable, and say what was not kept', () => {
+    const w = world();
+    for (let n = 0; n < 12; n++) w.prompt(`- fix a ${n}\n- fix b ${n}\n\n${`word${n} `.repeat(8000)}`);
+    assert.ok(JSON.stringify(w.items()).length < 600 * 1024);
+    assert.match(rows(w), /not kept, the queue file is full/);
   });
 });
