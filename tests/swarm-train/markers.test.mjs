@@ -1468,3 +1468,22 @@ test('named tests are owed until a join that compiled ran them, and come back wi
   said(4, { tests: [{ id: 'fix/t_a2', result: 'passed', suite: 'unit', withoutChange: 'failed' }] });
   assert.deepEqual(owed(), []);
 });
+
+test('two batches closed at the same moment are two batches', (t) => {
+  const now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  const own = join(base, 'one-moment');
+  const plan = savePlan('one-moment', [planNode('a'), planNode('b')]);
+  const batches = [1, 2, 3].map(() => closeReview(own, plan));
+  assert.equal(new Set(batches.map((x) => x.batch)).size, 3);
+  assert.deepEqual(batches[1].abandoned, [{ batch: batches[0].batch, nodes: ['a', 'b'] }]);
+  judge(own, batches[2]);
+  assert.deepEqual(judge(own, batches[0], { b: ['same words'], a: [remark('mild')] }).blocks.map((x) => x.forest), ['b']);
+  assert.match(readFileSync(join(own, 'plan-remarks.md'), 'utf8'), /- a: mild \(from an earlier batch\)/);
+  // A state folder of 0.24.0 keeps its batch: an id is only ever compared, never ordered.
+  const path = join(own, 'planned', 'a.json');
+  const old = JSON.parse(readFileSync(path, 'utf8'));
+  writeFileSync(path, JSON.stringify({ ...old, batch: 'abcdef012345', verdict: 'waiting', needs: ['part'], findings: [] }));
+  const later = closeReview(own, plan, { only: 'a' });
+  assert.deepEqual(later.abandoned, [{ batch: 'abcdef012345', nodes: ['a'] }]);
+});

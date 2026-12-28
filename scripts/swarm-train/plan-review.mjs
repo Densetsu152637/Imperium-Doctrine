@@ -1,7 +1,7 @@
 // The review of the plan before anything is built (skill swarm, train.md): which nodes need a critic, the briefs, the
 // verdicts and what they prove. A verdict counts only for the content it was given for. A plan whose tool keeps review
 // records is read from there (plan-nodes.mjs); the commands here serve a plan without them, in the state folder.
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { BLOCKS, blocksOf, changesOf, isBlock, joined, keptRemarks, leaveOut, leftOut, partsOf, remarksOf, sorted, wordsOf } from './plan-kinds.mjs';
@@ -145,7 +145,7 @@ function writeParts(out, given) {
 /** `const given` in a workflow script takes what is too large to write into its call; above the size of one file, parts do. */
 function carry(script, out, given, lighter) {
   // The head and the comment lines of the script are for its readers; in a copy the plan needs the room.
-  const text = readFileSync(script, 'utf8').replace(/^\/\*\n \* Imperium Doctrine[\s\S]*?^ \*\/\n/m, '').replace(/^ *\/\/ .*\n/gm, '');
+  const text = readFileSync(script, 'utf8').replace(/^\/\*\n \* Imperium Doctrine[\s\S]*?^ \*\/\n/m, '').replace(/^ *\/\/ .*\n|^ *\/\*\*[\s\S]*?\*\/\n/gm, '');
   const slot = 'const given = {}\n';
   if (!text.includes(slot)) throw new Error(`${script} takes no carried arguments`);
   const copy = text.replace(slot, () => `const given = ${JSON.stringify(given)}\n`);
@@ -220,7 +220,8 @@ export function closeReview(state, source, { only, again, repos, script, out, ma
   // A node without a repository may belong to any, as for a request of a file.
   const sameRepo = (n, m) => { const [x, y] = [n, m].map((node) => nameOf(node).toLowerCase()); return !x || !y || x === y; };
   const groups = divide(due, Number(max));
-  const batch = createHash('sha256').update(`${Date.now()} ${due.map((n) => `${n.id} ${contentOf(n)}`).join(' ')}`).digest('hex').slice(0, 12);
+  // Never from the time: two batches closed in one millisecond would be one, and an answer to the earlier would count.
+  const batch = randomBytes(6).toString('hex');
   const partOf = new Map(groups.flatMap((group, i) => group.map((n) => [n.id, i])));
   const crossed = groups.length < 2 ? [] : due.filter((n) => due.some((m) => partOf.get(m.id) !== partOf.get(n.id) &&
     (linked(n, m) || (sameRepo(n, m) && meet(n.paths, m.paths)))));
