@@ -1916,6 +1916,21 @@ test('a guarded test without an undo, or one that passes under it, is a finding 
   assert.ok(merges(passes.labels).length < 12);
 });
 
+test('a repair that waits for its join is not made again while an undo alone comes back beside it', async () => {
+  const child = undoing({ a: [undo('a', 'a/a.js')], b: [undo('b', 'b/a.js')] }, (input, built) => (/"test":"b\/t_b"/.test(input.brief)
+    ? { ...built, commit: 'h1', tests: [], noTests: 'an undo alone', undos: [undo(input.id, 'b/a.js', { tests: ['b/t_b'] })] } : { ...built, commit: 'c-fix', tests: [{ name: 't_a2', item: 'i', replaces: 'a/t_a' }], undos: [undo(input.id, 'a/a.js', { tests: ['fix/t_a2'] })] }));
+  let n = 0;
+  const agents = (text, { label }) => {
+    if (!label.startsWith('merge:')) return undefined;
+    if (++n > 1) return proving(text, { head: 'h2' });
+    const reply = proving(text, { undos: [{ undo: 'b-1', result: 'not applied', message: 'moved' }] });
+    return { ...reply, tests: reply.tests.map((x) => ({ id: x.id, suite: 'unit', result: x.id === 'a/t_a' ? 'failed' : 'passed' })) };
+  };
+  const done = await run({ nodes: guardedNodes('a', 'b') }, { child, agents, ticks: (key) => (key.startsWith('changed:') ? 60 : 1) });
+  assert.equal(done.result.status, 'finished', done.result.why);
+  assert.equal(done.calls.filter((call) => call.input && /^Repair .*"test":"a\/t_a"/s.test(call.prompt)).length, 1);
+});
+
 test('a merger that never uses the undos ends the run open, not in a loop', async () => {
   const done = await run({ nodes: guardedNodes('a', 'b') }, { child: undoing({ a: [undo('a', 'a/a.js')], b: [undo('b', 'b/a.js')] }), agents: (text, { label }) => (label.startsWith('merge:') ? proving(text, { most: 0 }) : undefined) });
   assert.equal(done.result.status, 'unconverged');

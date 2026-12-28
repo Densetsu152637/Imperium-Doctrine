@@ -1085,7 +1085,8 @@ const repairNode = async (repo, label, branch, from, items, own) => {
   for (const x of items) {
     x.attempts++
     if (r?.status !== 'built' || !answersIn(r, x.id).length) x.status = 'open'
-    else if (saysYes(r, x.id)) x.status = 'fixed'
+    // Until a join holds it, nobody opens it again for what the train without it shows.
+    else if (saysYes(r, x.id)) Object.assign(x, { status: 'fixed', unjoined: true })
     else Object.assign(x, { status: 'disputed', evidence: r.summary || '' })
     // The path decides that it is a matter for root, never the word of the repairer.
     const row = x.status === 'fixed' ? null : (r?.askedPaths || []).find((entry) => entry?.item === x.id && entry.path && rootAlone(sample.repo, entry.path))
@@ -1096,6 +1097,7 @@ const repairNode = async (repo, label, branch, from, items, own) => {
   heardUndos(repo, r.undos)
   // An undo alone changes no file: nothing is to be read or joined, and the next join uses it.
   if (r.undos?.length && !r.tests?.length && sameSha(r.commit, before)) {
+    for (const x of items) x.unjoined = false
     if (train.reports.some((x) => x.compiles)) noteNamed(repo)
     return { ...r, tests: [], same: true }
   }
@@ -1126,6 +1128,7 @@ const repair = (group) => {
   launch('repair', { group: group.key, repo }, repairNode(repo, label, branch, own ? train.base : train.head, items, own), (r, e) => {
     if (e) paused = paused || e.message
     for (const x of items) if (x.status === 'repairing') { x.status = 'open'; if (!e) x.attempts++ }
+    if (own || !r) for (const x of items) x.unjoined = false
     if (!r || r.same) return
     recheckUsers(items)
     if (own) Object.assign(own, { commit: r.commit, tests: [...own.tests || [], ...r.tests] })
@@ -1253,7 +1256,7 @@ const noteNamed = (repo) => {
     const old = findings.find((y) => y.id === fresh.id)
     const red = x.state === 'failed' && findings.some((y) => y.repo === repo && y.source === 'join' && y.status === 'open' && y.key?.includes(x.name))
     if (['passed', 'replaced'].includes(x.state)) { if (old && old.status !== 'repairing') old.status = 'fixed'; continue }
-    if (old) Object.assign(old, { scenario: fresh.scenario, fix: fresh.fix, ...(old.status === 'fixed' ? { status: 'open' } : {}), ...(x.weak ? {} : { needs: undefined, question: undefined }) })
+    if (old) Object.assign(old, { scenario: fresh.scenario, fix: fresh.fix, ...(old.status === 'fixed' && !old.unjoined ? { status: 'open' } : {}), ...(x.weak ? {} : { needs: undefined, question: undefined }) })
     else if (!red) note([{ ...fresh, ...(x.state === 'away' ? { outside: 'remote' } : {}) }], x.state === 'away' ? 'outside' : 'test', repo, [...F.keys()].find((id) => x.id === `${id}/${x.name}`) || '', fresh.id)
     if (x.misfit) for (const y of findings) if (y.id === fresh.id) toRoot(y)
   }
