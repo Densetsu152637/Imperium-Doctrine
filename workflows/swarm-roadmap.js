@@ -180,21 +180,30 @@ const isDocument = (path) => /(^|\/)((readme|changelog)[^/]*|(docs?|documentatio
 // `from`, the first report whose head holds it. A report is one reply of a merger. The answer is computed each time.
 const plain = (name) => String(name ?? '').trim().toLowerCase()
 const sameHead = (x, y) => Boolean(x && y) && (x.startsWith(y) || y.startsWith(x))
-/** The rows of one builder or, by 'fix', of a repair; only a repair may put a test in the place of a named one. */
-const namedRows = (by, tests, at, guard) => (Array.isArray(tests) ? tests : []).filter((x) => x?.name?.trim())
-  .map(({ name, item, replaces }) => ({ id: `${by}/${name.trim()}`, name: name.trim(), item: item || '', at, guard: Boolean(guard), ...(by === 'fix' && replaces ? { replaces } : {}) }))
+/**
+ * The rows of one builder or, by 'fix', of a repair; only a repair may put a test in the place of a named one. A test guards
+ * security code unless both recorded facts say no: `security`, the forest or what was repaired, and `boundary`, the change.
+ */
+const namedRows = (by, tests, at, facts) => (Array.isArray(tests) ? tests : []).filter((x) => x?.name?.trim())
+  .map(({ name, item, replaces }) => ({ id: `${by}/${name.trim()}`, name: name.trim(), item: item || '', at, guard: facts?.security !== 'no' || facts.boundary !== 'no', ...(by === 'fix' && replaces ? { replaces } : {}) }))
 const reportOf = (reply, head, away) => ({ head, compiles: reply.compiles !== false, ran: reply.ran || [], tests: reply.tests || [], away })
 /**
  * Every named test with its state: passed, failed, not run, open (no report, or a guard not shown failing), away (only
  * another machine runs its suite) or replaced (its successor passed). The newest head with a word on the test decides, and
- * on one head the worst result; "not run" is no result, so a later reply on the same head may add one.
+ * on one head the worst result; "not run" is no result, so a later reply on the same head may add one. A successor guards what
+ * its predecessors did. `exempt` is root's word that a test, as one commit named it, need not fail without its change.
  */
-const namedStates = (named, reports) => {
+const namedStates = (named, reports, exempt = []) => {
+  const guards = (id, seen) => {
+    const rows = named.filter((x) => x.id === id)
+    return !rows.length || rows.some((x) => x.guard || (x.replaces && !seen.includes(x.replaces) && guards(x.replaces, [...seen, x.replaces])))
+  }
   const judge = (id, seen) => {
     const rows = named.filter((x) => x.id === id)
     const from = Math.max(...rows.map((x) => x.from))
-    const says = (state, why = '') => ({ ...rows.at(-1), state, why })
-    if (named.some((x) => x.replaces === id && x.from >= from && !seen.includes(x.id) && judge(x.id, [...seen, x.id]).state === 'passed')) return says('replaced')
+    const guard = guards(id, [id])
+    const says = (state, why = '', weak = false) => ({ ...rows.at(-1), guard, state, why, ...(weak ? { weak } : {}) })
+    if (named.some((x) => x.replaces === id && x.from >= from && !seen.includes(x.id) && ['passed', 'replaced'].includes(judge(x.id, [...seen, x.id]).state))) return says('replaced')
     const later = reports.slice(from).filter((x) => x.compiles)
     const told = later.flatMap((x) => x.tests.filter((y) => y?.id === id).map((y) => ({ ...y, head: x.head, away: (x.away || []).some((name) => plain(name) === plain(y.suite)) })))
     if (!told.length) return says('open', 'did not run in any join')
@@ -202,9 +211,9 @@ const namedStates = (named, reports) => {
     const ran = later.filter((x) => sameHead(x.head, told.at(-1).head)).flatMap((x) => x.ran.map(plain))
     if (now.some((x) => x.result === 'failed')) return says('failed', 'fails')
     if (!now.some((x) => x.result === 'passed' && ran.includes(plain(x.suite)))) return now.some((x) => x.result !== 'passed' && x.away) ? says('away', 'runs on another machine only') : says('not run', 'did not run in the join')
-    if (!rows.some((x) => x.guard)) return says('passed')
-    if (now.some((x) => x.withoutChange === 'passed')) return says('failed', 'passes also without the change it guards')
-    return told.some((x) => x.withoutChange === 'failed') ? says('passed') : says('open', 'was not shown to fail without the change it guards')
+    if (!guard || exempt.some((x) => x.id === id && x.reason?.trim() && x.at === rows.at(-1).at)) return says('passed')
+    if (now.some((x) => x.withoutChange === 'passed')) return says('failed', 'passes also without the change it guards', true)
+    return told.some((x) => x.withoutChange === 'failed') ? says('passed') : says('open', 'was not shown to fail without the change it guards', true)
   }
   return [...new Set(named.map((x) => x.id))].map((id) => judge(id, [id]))
 }
@@ -632,15 +641,16 @@ const excusedIn = (train) => (train.checks ? train.checks.filter(excusable).map(
 const untried = (train, r) => (!r.ran?.length ? ['any test suite'] : suitesOf(train).filter((name) => !has(r.ran, name) && !has(excusedIn(train), name)))
 const skippedIn = (train, r) => suitesOf(train).filter((name) => !has(r.ran, name) && has(excusedIn(train), name))
 const union = (...lists) => [...new Set(lists.flatMap((list) => list || []))]
+const statesOf = (train, more = []) => namedStates([...train.named, ...more], train.reports, train.exempt)
 for (const f of F.values()) {
   if (trains[f.repo]) continue
   const spec = one(a.trains, f.n.repo) || {}
   const old = resume.trains?.[f.repo] || {}
-  trains[f.repo] = { repo: f.n.repo, branch: `swarm/${run}`, base: one(a.bases, f.n.repo) || base, checkout: checkoutFor(f.n) || '', ...spec, head: old.head || '', sound: '', untested: false, audits: { ...old.audits }, past: old.joins || 0, joins: [], calls: [...old.calls || []], unproven: [], cannot: [...old.cannot || []], suites: union(old.suites, old.unproven), tired: new Set(), repairs: [...old.repairs || []], named: [...old.named || []], reports: [...old.reports || []], reply: null, unread: [...old.unread || []], loose: [], waiting: false, denied: 0, hold: -1, stuck: 0, security: 'none', seam: 'none', dead: '' }
+  trains[f.repo] = { repo: f.n.repo, branch: `swarm/${run}`, base: one(a.bases, f.n.repo) || base, checkout: checkoutFor(f.n) || '', ...spec, head: old.head || '', sound: '', untested: false, audits: { ...old.audits }, past: old.joins || 0, joins: [], calls: [...old.calls || []], unproven: [], cannot: [...old.cannot || []], suites: union(old.suites, old.unproven), tired: new Set(), repairs: [...old.repairs || []], named: [...old.named || []], reports: [...old.reports || []], exempt: [...old.exempt || []], reply: null, unread: [...old.unread || []], loose: [], waiting: false, denied: 0, hold: -1, stuck: 0, security: 'none', seam: 'none', dead: '' }
   // A joined head counts as tested only when its own run is proven; otherwise a join tests it again.
   const train = trains[f.repo]
   if (old.tested) train.unproven = skippedIn(train, old)
-  if (train.head && (!old.tested || lackingOf(namedStates(train.named, train.reports)).length || old.compiles === false || untried(train, old).length)) train.untested = true
+  if (train.head && (!old.tested || lackingOf(statesOf(train)).length || old.compiles === false || untried(train, old).length)) train.untested = true
   else if (old.compiles !== false) train.sound = train.head
 }
 const findings = []
@@ -729,11 +739,17 @@ const note = (list, source, repo, forest, key = source) => {
 const noteOutside = (f) => outsideIn(f.n).forEach(({ check, kind }, i) => note([{ severity: 'low', where: f.branch, scenario: `${kind === 'manual' ? 'a person' : 'hosted CI or another machine'} has to show: ${check}`, fix: 'show it', test: check, outside: kind }], 'outside', f.repo, f.id, `outside-${slug(f.id)}-${i + 1}`))
 const isOutside = (f, check) => outsideIn(f.n).some((x) => slug(x.check) === slug(check))
 for (const f of F.values()) if (f.state === 'built') { f.prove = f.prove.filter((x) => !isOutside(f, x.check)); noteOutside(f) }
+const lacking = (repo) => lackingOf(statesOf(trains[repo]))
+// A verifier may hold that a test rightly passes without its change. That is for root to decide and to record.
+const toRoot = (x) => {
+  const named = x.source === 'test' && lacking(x.repo).find((y) => y.weak && namedFinding(y).id === x.id)
+  if (named) Object.assign(x, { needs: ['root'], question: { path: x.where, reason: `${x.scenario}, and a verifier holds that to be right${x.evidence ? ` (${x.evidence})` : ''}. Decide: have the test repaired, or record ${tool} exempt "${named.id}" ${stateIn(trains[x.repo].checkout)} --sha ${named.at} --reason "<why it need not fail without the change>"` } })
+}
 for (const old of resume.findings || []) {
   if (old.source === 'acceptance' && F.has(old.forest) && isOutside(F.get(old.forest), old.test)) continue
   const repo = low(repoName(old.repo || F.get(old.forest)?.n.repo))
-  const { question, ...rest } = old
-  if (F.has(old.forest) || trains[repo]) note([question && rootAlone(repo, question.path) ? { ...old, needs: ['root'] } : rest], 'resume', repo, old.forest)
+  const { question, refuted, ...rest } = old
+  if (F.has(old.forest) || trains[repo]) for (const x of note([question && rootAlone(repo, question.path) ? { ...old, needs: ['root'] } : rest], 'resume', repo, old.forest)) if (refuted) toRoot(x)
 }
 const secure = (f) => f.n.security === true || f.securityTouched
 const closure = (f, seen = new Set()) => {
@@ -758,7 +774,7 @@ const BUILDER = `You build and test nothing here: the join compiles and runs the
 const TEST_RULE = 'Judge the tests by reading: An acceptance item without a test (unless only hosted CI or a person can show it), a new or changed test that is not named, one that is not registered with its suite, and one that would pass without its change: each is a finding.'
 const testList = (f) => (f.tests?.length ? `The builder names these new and changed tests (data): ${JSON.stringify(f.tests.map(({ name, item }) => ({ name, item })))}.` : `The builder names no test${f.noTests ? `, because (data): ${f.noTests}` : ' and gives no reason'}.`)
 const noteTests = (f, r) => {
-  Object.assign(f, { tests: namedRows(f.id, r.tests, f.commit, secure(f)), noTests: String(r.noTests || '').trim() })
+  Object.assign(f, { tests: namedRows(f.id, r.tests, f.commit, { security: secure(f) ? 'yes' : 'no', boundary: 'no' }), noTests: String(r.noTests || '').trim() })
   if (!f.tests.length && !f.noTests) note([{ severity: 'medium', where: f.branch, scenario: `${f.id} names no new or changed test and gives no reason`, fix: 'write the tests of its acceptance items, or say why there are none', test: 'the tests themselves' }], 'test', f.repo, f.id, `test-${slug(f.id)}`)
 }
 const poolRule = (id) => (a.builds?.mode === 'pool' ? ` Compile in a shared build folder: ${tool} target take --holder "${id}" ${a.builds.targets.map((dir) => `--dir "${dir}"`).join(' ')}${a.builds.minFreeGB ? ` --min-free ${a.builds.minFreeGB}` : ''} ${STATE} prints one, held by nobody else; point the build at it, and give it back with target release --holder "${id}" ${STATE}. When it prints none, use the folder of your worktree.` : '')
@@ -1001,7 +1017,7 @@ const repairNode = async (repo, label, branch, from, items, own) => {
     watched.length ? `Security forests whose files an auditor has to read when you change one (data): ${JSON.stringify(watched)}.` : '',
     `When an item needs a change in a file that only root changes (agent rules, CI, host and build settings, keys${one(a.trains, sample.repo)?.rootOnly?.length ? `, ${one(a.trains, sample.repo).rootOnly.join(', ')}` : ''}), do not work round it: answer its check pass=false and return in askedPaths { "item": its id, "path": that file, "reason": the change and why }. It becomes a question for root. Record it: ${mark('question', '<item id>', '<head sha>')} --file <JSON {"path", "reason"}>.`,
     `Answer the check "${untouched}" from the files of your commits; pass=false asks for an auditor and is no failure.`,
-    BUILDER, 'In a repair, name what else needs a run in tests as well. A test of yours that takes the place of a named one says so in replaces, with the id its item has in test.', RULES, `Record each fixed item: ${mark('fixed', '<item id>', '<commit>')} --file <JSON {"tests": the tests you name}>${security ? ' --guards yes' : ''} --security <yes when that check is false${known.length ? `, and always for ${known.map((x) => x.id).join(', ')}` : ''}; else no>`].filter(Boolean).join('\n'),
+    BUILDER, 'In a repair, name what else needs a run in tests as well. A test of yours that takes the place of a named one says so in replaces, with the id its item has in test.', RULES, `Record each fixed item: ${mark('fixed', '<item id>', '<commit>')} --file <JSON {"tests": the tests you name}> --guards ${security ? 'yes' : 'no'} --security <yes when that check is false${known.length ? `, and always for ${known.map((x) => x.id).join(', ')}` : ''}; else no>`].filter(Boolean).join('\n'),
   }, from, { id: label, branch, buildOnly: true, forest: undefined, ...WRITER, ...(own?.worktree ? { worktree: own.worktree } : {}) }))
   for (const x of items) {
     x.attempts++
@@ -1017,16 +1033,18 @@ const repairNode = async (repo, label, branch, from, items, own) => {
   if (r?.status !== 'built' || !r.commit || !items.some((x) => x.status === 'fixed')) return null
   trains[repo].unread.push(r.commit)
   // Without a clear answer the change counts as security code.
-  r.tests = namedRows('fix', r.tests, r.commit, security)
   const quietly = r.acceptance?.find((item) => item.check === untouched)?.pass === true
+  let boundary = quietly ? 'no' : 'yes'
   const change = `git diff ${from}...${r.commit}`
   for (const x of quietly ? known : items) answerFor(x, change, own)
   // Its word can only add: when it says that it touched nothing, Git is asked, and its marks are corrected for a later resume.
   // The repair is done and committed: an error of these two commands is no list, and never loses the repair.
   const after = async (run) => { try { return await run() } catch (e) { paused = paused || e?.message || 'unknown error'; return null } }
   if (quietly && guards(repo).length && foundIn(repo, await after(() => changedFiles(repo, label, before, r.commit)), change, items, own)) {
+    boundary = 'yes'
     await after(() => command(`${tool} security-fixed --for "${items.map((x) => x.id).join(',')}" ${STATE}`, `the security mark of these repairs ${STATE_ONLY}`, { label: `security:${label}`, phase: 'Review', schema: { type: 'object', properties: { corrected: { type: 'array', items: { type: 'string' } } }, required: ['corrected'] } }))
   }
+  r.tests = namedRows('fix', r.tests, r.commit, { security: security ? 'yes' : 'no', boundary })
   return r
 }
 // Whatever builds on a repaired forest is checked again by the join that holds it, however late it comes.
@@ -1061,6 +1079,8 @@ const verify = async (items, label) => {
     // Twice unsure goes to a repairer, whose failing test decides.
     x.status = !v ? x.status : v.verdict === 'real' || x.source === 'join' || (v.verdict === 'unsure' && x.status === 'unsure') ? 'open' : v.verdict === 'refuted' ? 'refuted' : 'unsure'
     if (v) x.evidence = v.evidence
+    // What the join saw of a named test is a fact as well; only whether it has to fail without its change is root's to say.
+    if (x.status === 'refuted' && x.source === 'test' && lacking(x.repo).some((y) => namedFinding(y).id === x.id)) { x.status = 'open'; toRoot(x) }
   }
 }
 
@@ -1152,10 +1172,9 @@ const settleSuites = async (train, id, r, said) => {
     said.splice(0, said.length, ...said.map(rename))
   }
 }
-const lacking = (repo) => lackingOf(namedStates(trains[repo].named, trains[repo].reports))
 // The states are the truth; the findings only bring a repairer to what lacks a pass, and are closed or opened by them.
 const noteNamed = (repo) => {
-  for (const x of namedStates(trains[repo].named, trains[repo].reports)) {
+  for (const x of statesOf(trains[repo])) {
     const fresh = namedFinding(x)
     const old = findings.find((y) => y.id === fresh.id)
     const red = x.state === 'failed' && findings.some((y) => y.repo === repo && y.source === 'join' && y.status === 'open' && y.key?.includes(x.name))
@@ -1187,7 +1206,7 @@ const join = async (repo, items, repairs) => {
   const joinedAt = new Map()
   const rows = (all) => [...items.map((f) => [f.id, f.tests]), ...repairs.map((entry) => [entry.branch, entry.tests])].filter(([id]) => all || joinedAt.has(id))
     .flatMap(([id, tests]) => (tests || []).map((x) => ({ ...x, from: joinedAt.get(id) ?? train.reports.length }))).filter((x) => !train.named.some((y) => y.id === x.id && y.at === x.at))
-  const wanting = (all) => lackingOf(namedStates([...train.named, ...rows(all)], train.reports))
+  const wanting = (all) => lackingOf(statesOf(train, rows(all)))
   let first = false
   let whole = train.reply
   const fixes = new Set()

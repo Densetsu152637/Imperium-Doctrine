@@ -7,21 +7,30 @@ import { slug } from './state.mjs';
 // `from`, the first report whose head holds it. A report is one reply of a merger. The answer is computed each time.
 const plain = (name) => String(name ?? '').trim().toLowerCase();
 const sameHead = (x, y) => Boolean(x && y) && (x.startsWith(y) || y.startsWith(x));
-/** The rows of one builder or, by 'fix', of a repair; only a repair may put a test in the place of a named one. */
-export const namedRows = (by, tests, at, guard) => (Array.isArray(tests) ? tests : []).filter((x) => x?.name?.trim())
-  .map(({ name, item, replaces }) => ({ id: `${by}/${name.trim()}`, name: name.trim(), item: item || '', at, guard: Boolean(guard), ...(by === 'fix' && replaces ? { replaces } : {}) }));
+/**
+ * The rows of one builder or, by 'fix', of a repair; only a repair may put a test in the place of a named one. A test guards
+ * security code unless both recorded facts say no: `security`, the forest or what was repaired, and `boundary`, the change.
+ */
+export const namedRows = (by, tests, at, facts) => (Array.isArray(tests) ? tests : []).filter((x) => x?.name?.trim())
+  .map(({ name, item, replaces }) => ({ id: `${by}/${name.trim()}`, name: name.trim(), item: item || '', at, guard: facts?.security !== 'no' || facts.boundary !== 'no', ...(by === 'fix' && replaces ? { replaces } : {}) }));
 export const reportOf = (reply, head, away) => ({ head, compiles: reply.compiles !== false, ran: reply.ran || [], tests: reply.tests || [], away });
 /**
  * Every named test with its state: passed, failed, not run, open (no report, or a guard not shown failing), away (only
  * another machine runs its suite) or replaced (its successor passed). The newest head with a word on the test decides, and
- * on one head the worst result; "not run" is no result, so a later reply on the same head may add one.
+ * on one head the worst result; "not run" is no result, so a later reply on the same head may add one. A successor guards what
+ * its predecessors did. `exempt` is root's word that a test, as one commit named it, need not fail without its change.
  */
-export const namedStates = (named, reports) => {
+export const namedStates = (named, reports, exempt = []) => {
+  const guards = (id, seen) => {
+    const rows = named.filter((x) => x.id === id);
+    return !rows.length || rows.some((x) => x.guard || (x.replaces && !seen.includes(x.replaces) && guards(x.replaces, [...seen, x.replaces])));
+  };
   const judge = (id, seen) => {
     const rows = named.filter((x) => x.id === id);
     const from = Math.max(...rows.map((x) => x.from));
-    const says = (state, why = '') => ({ ...rows.at(-1), state, why });
-    if (named.some((x) => x.replaces === id && x.from >= from && !seen.includes(x.id) && judge(x.id, [...seen, x.id]).state === 'passed')) return says('replaced');
+    const guard = guards(id, [id]);
+    const says = (state, why = '', weak = false) => ({ ...rows.at(-1), guard, state, why, ...(weak ? { weak } : {}) });
+    if (named.some((x) => x.replaces === id && x.from >= from && !seen.includes(x.id) && ['passed', 'replaced'].includes(judge(x.id, [...seen, x.id]).state))) return says('replaced');
     const later = reports.slice(from).filter((x) => x.compiles);
     const told = later.flatMap((x) => x.tests.filter((y) => y?.id === id).map((y) => ({ ...y, head: x.head, away: (x.away || []).some((name) => plain(name) === plain(y.suite)) })));
     if (!told.length) return says('open', 'did not run in any join');
@@ -29,9 +38,9 @@ export const namedStates = (named, reports) => {
     const ran = later.filter((x) => sameHead(x.head, told.at(-1).head)).flatMap((x) => x.ran.map(plain));
     if (now.some((x) => x.result === 'failed')) return says('failed', 'fails');
     if (!now.some((x) => x.result === 'passed' && ran.includes(plain(x.suite)))) return now.some((x) => x.result !== 'passed' && x.away) ? says('away', 'runs on another machine only') : says('not run', 'did not run in the join');
-    if (!rows.some((x) => x.guard)) return says('passed');
-    if (now.some((x) => x.withoutChange === 'passed')) return says('failed', 'passes also without the change it guards');
-    return told.some((x) => x.withoutChange === 'failed') ? says('passed') : says('open', 'was not shown to fail without the change it guards');
+    if (!guard || exempt.some((x) => x.id === id && x.reason?.trim() && x.at === rows.at(-1).at)) return says('passed');
+    if (now.some((x) => x.withoutChange === 'passed')) return says('failed', 'passes also without the change it guards', true);
+    return told.some((x) => x.withoutChange === 'failed') ? says('passed') : says('open', 'was not shown to fail without the change it guards', true);
   };
   return [...new Set(named.map((x) => x.id))].map((id) => judge(id, [id]));
 };

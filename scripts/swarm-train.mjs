@@ -2,13 +2,14 @@
 // State of a swarm train run (skill swarm, train.md): markers that agents write, what they prove against Git after an
 // interruption, and what several runs of one train share. Every command takes --state <dir>, or --state-of <checkout>
 // with --run <name> for doctrine-swarm/<name> in the Git common folder.
-//   mark <kind> <id> --sha <sha> [--file <json>] [--mode m] [--branch b] [--worktree w] [--repo-name r] [--area a] [--security yes|no] [--guards yes]
+//   mark <kind> <id> --sha <sha> [--file <json>] [--mode m] [--branch b] [--worktree w] [--repo-name r] [--area a] [--security yes|no] [--guards yes|no]
 //        built needs a --file with an answer for the acceptance checks; join takes --unrun <suite>... for suites that may stay unproven
 //   status --repo <checkout> --train <branch> [--name <repository>]    prints the `resume` argument of swarm-roadmap;
 //        a train over several repositories: --repos <name>=<checkout>,<name>=<checkout> --train <branch>
 //   contained --repo <checkout> --head <sha> --units id=sha,id=sha     which units the train holds, as Git says it
 //   changed --repo <checkout> --from <commit> --to <commit>     the files a repair changed, as Git says it; of very many only the count
 //   security-fixed --for a,b     Git showed that these repairs changed files of a security forest: their marks say so from now on
+//   exempt <test id> --sha <commit that named it> --reason <why>     root only: this test need not fail without its change
 //   remote-news --join <join id>     what the remote runs that no tested join has heard of yet reported
 //   cannot-run <join id> --suite <name>     a reader confirmed that this computer cannot run a suite the merger left out
 //   rename-suite <join id> --from <name> --to <owed name>     a merger named a suite that it ran in other words
@@ -45,7 +46,7 @@ import { pathToFileURL } from 'node:url';
 import { askedPaths, askPath } from './swarm-train/ask-path.mjs';
 import { clean, releaseClaims, releaseTargets, take, takeTarget } from './swarm-train/hand-out.mjs';
 import { admit, closeReview, keepRemarks, launchScript, loadPlan, recordReview, reviewsOf, waiveReview } from './swarm-train/plan-review.mjs';
-import { addReply, reportOf } from './swarm-train/named-tests.mjs';
+import { addReply, namedRows, reportOf } from './swarm-train/named-tests.mjs';
 import { remarksOf } from './swarm-train/plan-kinds.mjs';
 import { report } from './swarm-train/report.mjs';
 import { ancestry, changedFiles, gitIn, logEvent, MOST_FILES, readJson, readKind, sameCommit, SHA, slug, stateFolder, writeJson } from './swarm-train/state.mjs';
@@ -76,7 +77,7 @@ export function mark({ state, kind, id, sha, file, mode, branch, worktree, runne
     reply.reports = reports;
   }
   // Each repair of one finding keeps the tests it named.
-  if (kind === 'fixed') reply.named = [...old?.named || [], { sha, tests: reply.tests || [], guard: more.guards === 'yes' || more.security !== 'no' }];
+  if (kind === 'fixed') reply.named = [...old?.named || [], { sha, tests: reply.tests || [], security: more.guards, boundary: more.security }];
   // A suite that may stay unproven and did not run is unproven, whether or not the merger says so.
   const same = (x, y) => x.trim().toLowerCase() === y.trim().toLowerCase();
   const unrun = kind === 'join' && reply.status === 'done' ? (more.unrun || []).filter((name) => ![...reply.ran || [], ...reply.unproven || []].some((other) => same(name, other))) : [];
@@ -112,6 +113,17 @@ export function cannotRun(state, id, { suite }) {
   const marker = readJson(path);
   if (!marker || !suite?.trim()) throw new Error('cannot-run <join id> --suite <name>');
   writeJson(path, { ...marker, cannot: [...new Set([...marker.cannot || [], suite.trim()])] });
+}
+
+/** Root's word that a named test, as one commit named it, need not fail without its change. A builder's commands name a runner. */
+export function exemptTest(state, id, { sha, reason, runner }) {
+  if (runner) throw new Error('only root exempts a test, never an agent of a run');
+  if (!SHA.test(sha || '') || !String(reason || '').trim()) throw new Error('exempt <test id> --sha <the commit that named it> --reason <why it need not fail without its change>');
+  const known = [...readKind(state, 'built').flatMap((mark) => namedRows(mark.id, mark.tests, mark.sha)), ...readKind(state, 'fixed').flatMap((mark) => (mark.named || []).flatMap((x) => namedRows('fix', x.tests, x.sha)))];
+  const row = known.find((x) => x.id === id && sameCommit(x.at, sha));
+  if (!row) throw new Error(`no builder or repair named the test ${id} in ${sha}`);
+  mkdirSync(join(state, 'exempt'), { recursive: true });
+  writeJson(join(state, 'exempt', `${slug(id)}-${row.at.slice(0, 12)}.json`), { id, at: row.at, reason: reason.trim() });
 }
 
 const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -167,10 +179,11 @@ const COMMANDS = {
     const files = changedFiles(repo, from, to);
     return { ran: true, count: files.length, files: files.length > MOST_FILES ? [] : files };
   },
+  exempt: (state, [id], options) => exemptTest(state, id, options),
   'security-fixed': (state, _, options) => {
     const wanted = String(options.for || '').split(',').map(slug);
     const found = readKind(state, 'fixed').filter((entry) => wanted.includes(slug(entry.id)));
-    for (const entry of found) writeJson(join(state, 'fixed', `${slug(entry.id)}.json`), { ...entry, security: 'yes' });
+    for (const entry of found) writeJson(join(state, 'fixed', `${slug(entry.id)}.json`), { ...entry, security: 'yes', named: (entry.named || []).map((x) => (x.sha === entry.sha ? { ...x, boundary: 'yes' } : x)) });
     return { ran: true, corrected: found.map((entry) => entry.id) };
   },
   clean: (state, _, options) => {
