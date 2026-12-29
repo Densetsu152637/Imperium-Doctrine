@@ -164,6 +164,14 @@ const PLAIN_INTRO = /^(?:(?:a few|some|several) )?(?:improvements|changes|reques
 const SECTION = /^[\p{L}\p{N}][\p{L}\p{N} &/-]*:$/u;
 const DIAGNOSTIC = /^(?:unpacking .+: failed to unpack\b|allow run .+\?$)/i;
 
+const PURPOSE = /\bso they (?:do not|don['\u2019]?t) get (?:lost|wasted)\b/gi;
+
+// A purpose clause about keeping the requests is not an instruction to withhold them.
+function vetoesPlainList({ para }) {
+  const lead = para.join(' ');
+  return FORBIDDEN.test(lead.replace(PURPOSE, '')) || NOT_REQUESTS.test(lead);
+}
+
 // Without markers, require an explicit announcement and multiple labelled sections. Leave mixed or
 // ambiguous formats to the ordinary parser so that prose, examples and literal blocks stay together.
 function plainSections(entries) {
@@ -171,13 +179,16 @@ function plainSections(entries) {
   if (start < 0) return null;
   const before = entries.slice(0, start);
   if (before.some((e) => e.literal || QUOTE.test(e.line) || BULLET.test(e.line) || NOT_REQUESTS.test(e.line))) return null;
+  const preamble = segments(before);
+  if (preamble.some(vetoesPlainList)) return null;
+  const lines = entries.slice(start + 1).filter((e) => e.literal || e.line.trim());
+  if (lines.some((e) => e.literal || QUOTE.test(e.line) || BULLET.test(e.line) || RULE.test(e.line))) return null;
   const lists = [];
-  for (const { line, literal } of entries.slice(start + 1)) {
+  for (const [index, { line }] of lines.entries()) {
     const text = line.trimEnd();
-    if (literal || QUOTE.test(line) || BULLET.test(line) || RULE.test(line)) return null;
-    if (!text) continue;
+    const introducesDetail = DIAGNOSTIC.test(lines[index + 1]?.line.trim() ?? '');
     const list = lists.at(-1);
-    if (SECTION.test(text) && words(text) <= LABEL_WORDS && !WANTED.test(text)) {
+    if (!introducesDetail && SECTION.test(text) && words(text) <= LABEL_WORDS && !WANTED.test(text)) {
       lists.push({ lead: [text], tight: true, points: [] });
       continue;
     }
@@ -191,7 +202,7 @@ function plainSections(entries) {
     }
   }
   if (lists.length < 2 || lists.some((list) => !list.points.length || notRequests(list, bare(list.lead[0])))) return null;
-  return [...segments(before), ...lists];
+  return [...preamble, ...lists];
 }
 
 // Everything the owner wrote is kept, except thanks, an announcement and a heading that asks for nothing.

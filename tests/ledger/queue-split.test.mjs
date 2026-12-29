@@ -132,6 +132,34 @@ The imperium-designated session working folder is for some reason outside of the
       'session: The imperium-designated session working folder is for some reason outside of the sessions default working folder',
     ]);
   });
+  test('short error labels stay with their diagnostics under the current section', () => {
+    const error = String.raw`unpacking C:\cache\example.zip: failed to unpack archive`;
+    const message = `A few improvements:
+
+models:
+Download errors:
+${error}
+
+session:
+Auto mode errors:
+
+Allow run node check.js?
+Allow run node verify.js?
+show the folder`;
+    assert.deepEqual(partsOf(message), [
+      `models: Download errors: ${error}`,
+      'session: Auto mode errors: Allow run node check.js? Allow run node verify.js?',
+      'session: show the folder',
+    ]);
+  });
+  test('a veto in any paragraph before the announcement keeps the message whole', () => {
+    const message = 'A few improvements:\neditor:\nadd undo\nshow the caret\npreview:\nshow line numbers';
+    const veto = 'No action needed. These are already done.';
+    assert.equal(partsOf(`${veto}\n\n${message}`), null);
+    assert.equal(partsOf(`Release notes.\n\n${veto}\n\n${message}`), null);
+    assert.equal(partsOf(`${veto}\n\nRelease notes.\n\n${message}`), null);
+    assert.equal(partsOf(`Save these so they don't get wasted. No need to do them.\n\n${message}`), null);
+  });
   test('ambiguous plain lines and instructions to wait stay whole', () => {
     const sections = 'editor:\nadd undo\nshow the caret\n\npreview:\nshow line numbers';
     const announced = `A few improvements:\n\n${sections}`;
