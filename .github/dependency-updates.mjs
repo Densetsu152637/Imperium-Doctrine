@@ -73,6 +73,15 @@ function plan(name, pin) {
   appendFileSync(process.env.GITHUB_OUTPUT, 'version=' + release.version + '\ncommit=' + release.commit + '\n');
 }
 
+/** Update the one versioned scope sentence, rejecting stale or ambiguous documentation. */
+export function updatePinGuide(guide, current, next) {
+  const prefix = 'The current `' + current + '` pin covers';
+  const lines = guide.split('\n');
+  const matches = lines.filter((line) => line.startsWith('The current `'));
+  if (matches.length !== 1 || !matches[0].startsWith(prefix)) throw new Error('Tools pin guide does not match the lock');
+  return lines.map((line) => line.startsWith(prefix) ? line.replace(prefix, 'The current `' + next + '` pin covers') : line).join('\n');
+}
+
 function prepare(name, pin, release) {
   if (process.env.GH_TOKEN || process.env.GITHUB_TOKEN) throw new Error('Prepare must run without API credentials');
   const current = readJson(pin.path);
@@ -82,6 +91,8 @@ function prepare(name, pin, release) {
     run(process.execPath, 'scripts/tools-sync.mjs', '--verify');
     const lock = readJson(pin.path);
     if (lock.commit !== release.commit || lock.version !== release.version) throw new Error('Tools release changed');
+    const guide = 'scripts/tools-sync/README.md';
+    writeFileSync(guide, updatePinGuide(readFileSync(guide, 'utf8'), current.version, lock.version));
     run('git', 'add', '-A', '--', 'scripts');
     const staged = new Set(run('git', 'ls-files', '-z', '--', 'scripts').split('\0'));
     if (Object.keys(lock.files).some((path) => !staged.has(path))) throw new Error('Missing staged Tools file');

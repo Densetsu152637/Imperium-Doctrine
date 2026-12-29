@@ -2,7 +2,7 @@ import '../sandbox-home.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { hasProposal, nextRelease } from '../../.github/dependency-updates.mjs';
+import { hasProposal, nextRelease, updatePinGuide } from '../../.github/dependency-updates.mjs';
 
 const repo = 'Densetsu152637/Ratio';
 const current = { version: '0.9.0', commit: 'a'.repeat(40) };
@@ -44,6 +44,15 @@ test('only a proposal from the same repository blocks another proposal for that 
   assert.equal(hasProposal('ratio', pulls), true);
   assert.equal(hasProposal('tools', pulls), false);
   assert.equal(hasProposal('ratio', [{ head: { ref: pulls[0].head.ref, repo: { full_name: 'fork/Doctrine' } } }]), false);
+});
+
+test('Tools updates keep the documented scope and historical versions intact', () => {
+  const guide = 'The current `0.5.0` pin covers plan. Pins below `0.3.0` use fewer files.\n';
+  assert.equal(updatePinGuide(guide, '0.5.0', '0.5.1'),
+    'The current `0.5.1` pin covers plan. Pins below `0.3.0` use fewer files.\n');
+  for (const stale of ['', guide + guide, guide.replace('0.5.0', '0.4.0')]) {
+    assert.throws(() => updatePinGuide(stale, '0.5.0', '0.5.1'), /does not match/);
+  }
 });
 
 test('the Ratio pin consumed by CI has a stable version and an immutable commit', () => {
