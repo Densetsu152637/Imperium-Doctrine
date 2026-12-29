@@ -90,6 +90,9 @@ jobs:
         run: node scripts/workflow-trace.mjs
       - name: Validate changelog fragments
         run: node scripts/changelog-assemble.mjs --version 0.0.0 --dry-run
+      - name: Test request queue splitting
+        if: github.event_name == 'pull_request' && env.RELEASE_REF == ''
+        run: node --test tests/ledger/queue-split.test.mjs
       - name: Test work ledger
         if: env.RELEASE_REF != ''
         run: node --test tests/ledger
