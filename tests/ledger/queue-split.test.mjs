@@ -88,6 +88,60 @@ describe('a message that lists several requests', () => {
     assert.deepEqual(partsOf('## Menu\n- fix the order\n\u2022 add icons'), ['Menu: fix the order', 'Menu: add icons']);
     assert.deepEqual(partsOf('Please fix these:\n- the icon is wrong\n- the tooltip is missing'), ['the icon is wrong', 'the tooltip is missing']);
   });
+  test('announced plain lines keep their section and the error details they introduce', () => {
+    const w = world();
+    const error = String.raw`unpacking C:\cache\example.zip: failed to unpack archive`;
+    const auto = 'got this errors for auto mode where it should automatically succeed:';
+    const intro = 'Please apply the following changes so they do not get lost.';
+    w.prompt(`${intro}
+
+A few improvements:
+
+local models modal:
+
+show the model size
+the download reports: Installing local search failed
+${error}
+
+settings modal:
+
+I do not see the light blue palette in appearance
+There should not be different options for dark and light palettes
+update channel exists twice in the same section
+
+environment config modal:
+
+cannot select a ratio profile or code mode
+
+session:
+
+${auto}
+Allow run node check.js?
+Allow run node report.js?
+
+The imperium-designated session working folder is for some reason outside of the sessions default working folder`);
+    assert.deepEqual(open(w).map((item) => item.text), [
+      intro,
+      'local models modal: show the model size',
+      `local models modal: the download reports: Installing local search failed ${error}`,
+      'settings modal: I do not see the light blue palette in appearance',
+      'settings modal: There should not be different options for dark and light palettes',
+      'settings modal: update channel exists twice in the same section',
+      'environment config modal: cannot select a ratio profile or code mode',
+      `session: ${auto} Allow run node check.js? Allow run node report.js?`,
+      'session: The imperium-designated session working folder is for some reason outside of the sessions default working folder',
+    ]);
+  });
+  test('ambiguous plain lines and instructions to wait stay whole', () => {
+    const sections = 'editor:\nadd undo\nshow the caret\n\npreview:\nshow line numbers';
+    const announced = `A few improvements:\n\n${sections}`;
+    for (const message of [
+      sections, 'A few improvements:\neditor:\nthis paragraph\nwraps across lines',
+      `Hold off on these.\n\n${announced}`, `The tester said:\n${announced}`,
+      `\`\`\`\n${announced}\n\`\`\``, `<pasted_content>\n${announced}\n</pasted_content>`,
+      `A few improvements:\nsteps:\nopen editor\nthen save\npreview:\nadd search`,
+    ]) assert.equal(partsOf(message), null, message);
+  });
   test('a scheduled prompt with a list is withdrawn whole', () => {
     const w = world();
     const cron = 'Check the board:\n- check open pull requests\n- check failed runs';
