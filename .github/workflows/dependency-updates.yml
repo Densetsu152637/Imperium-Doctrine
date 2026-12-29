@@ -1,0 +1,51 @@
+name: Imperium dependency updates
+on:
+  schedule:
+    - cron: '23 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: imperium-dependency-updates
+  cancel-in-progress: false
+
+jobs:
+  update:
+    if: github.repository == 'Densetsu152637/Imperium-Doctrine' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+    strategy:
+      fail-fast: false
+      matrix:
+        dependency: [tools, ratio]
+    env:
+      DEPENDENCY: ${{ matrix.dependency }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Resolve a newer stable release on upstream main
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/dependency-updates.mjs plan
+      - name: Prepare and verify the candidate without credentials
+        if: steps.release.outputs.version != ''
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+          COMMIT: ${{ steps.release.outputs.commit }}
+        run: node .github/dependency-updates.mjs prepare
+      - name: Publish the candidate branch and open a PR
+        if: steps.release.outputs.version != ''
+        env:
+          GH_TOKEN: ${{ secrets.IMPERIUM_UPDATE_TOKEN || github.token }}
+          VERSION: ${{ steps.release.outputs.version }}
+          COMMIT: ${{ steps.release.outputs.commit }}
+        run: node .github/dependency-updates.mjs publish

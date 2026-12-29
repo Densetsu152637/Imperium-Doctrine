@@ -222,12 +222,9 @@ jobs:
           done
           rmdir -- "$preview_root"
   ratio:
-    # `ratio check` and `ratio test` over every [ratio.packages] entry, against Ratio v0.9.0. That release has
-    # no program to download, so it is made from its commit, which is the pin. Ubuntu only, in every scope.
+    # Check every [ratio.packages] entry with the pinned Ratio commit on Ubuntu in every scope.
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    env:
-      RATIO_COMMIT: cfa1a50a429451bc5b63b5e3208103533e70c132
     steps:
       - uses: actions/checkout@v4
         with:
@@ -235,6 +232,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - name: Read the pinned Ratio commit
+        shell: bash
+        run: |
+          commit=$(jq -er '.commit' .github/ratio-pin.json)
+          [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
+          echo "RATIO_COMMIT=$commit" >> "$GITHUB_ENV"
       - name: Restore the pinned Ratio program
         id: ratio-cache
         uses: actions/cache@v4
