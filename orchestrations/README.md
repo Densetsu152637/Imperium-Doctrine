@@ -114,7 +114,7 @@ Regenerate and verify the Claude fallback with `node scripts/workflows/tiers.mjs
 
 ## Ratio packages
 
-`swarm-roadmap` has no adapter: a host without a workflow runner follows [the swarm train](../skills/swarm/train.md#hosts-without-a-workflow-runner) by hand. The seven `[ratio.packages]` adapters accept JSON arguments, return JSON reports, and use typed Doctrine agents through `std:workflow`. Writers report local worktree changes and require critic convergence before `agents.merge`. The `ratio` CI job builds pinned Ratio v0.9.0. `node .github/ratio-packages.mjs <ratio program>` checks each package and requires a passing test. For a single package, run:
+`swarm-roadmap` has no adapter: a host without a workflow runner follows [the swarm train](../skills/swarm/train.md#hosts-without-a-workflow-runner) by hand. The seven `[ratio.packages]` adapters accept JSON arguments, return JSON reports, and use typed Doctrine agents through `std:workflow`. Writers report local worktree changes and require critic convergence before `agents.merge`. The `ratio` CI job builds the release pinned in `.github/ratio-pin.json`. `node .github/ratio-packages.mjs <ratio program>` checks each package and requires a passing test. For a single package, run:
 
 ```sh
 ratio check orchestrations/migrate ratio/wf_support

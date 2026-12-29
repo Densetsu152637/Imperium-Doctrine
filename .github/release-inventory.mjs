@@ -64,7 +64,7 @@ const RUNNER_ASSET_PATHS = ['contract.json', 'fixture.json', 'trace.golden.json'
 // PLAN-VIEW ships the plan page and the repository names in every package.
 // TOOLS/D1: the pinned copy of the tools adds its lock, its checker and the new plan files.
 const TOOLS_COPY_PATHS = [
-  // Imperium-Tools 0.5.0 and Doctrine's own entries beside the pinned tools.
+  // Pinned Imperium-Tools files and Doctrine's own entries beside them.
   'scripts/context/README.md',
   'scripts/find-program.mjs',
   'scripts/hooks/lib/context-adopt.mjs',

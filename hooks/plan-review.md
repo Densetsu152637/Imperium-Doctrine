@@ -2,7 +2,7 @@
 
 Role: shared. Lane: claude. Load when: changing or diagnosing the plan review reminder or the open-point note.
 
-Both are inert with a plan tool that has no `review` command (the pinned 0.5.0). Every command and JSON form they use is in `review-tool.mjs` under `scripts/hooks/lib/`.
+Both are inert with a plan tool that has no `review` command. Every command and JSON form they use is in `review-tool.mjs` under `scripts/hooks/lib/`.
 
 ## Reminder
 
