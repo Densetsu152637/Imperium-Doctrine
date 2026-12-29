@@ -1,6 +1,6 @@
 // Only the workflow on Doctrine main runs this driver. Treat release data and copied files as data.
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { isMain } from '../scripts/hooks/lib/hook-io.mjs';
 
 const OWNER = 'Densetsu152637';
@@ -82,10 +82,29 @@ export function updatePinGuide(guide, current, next) {
   return lines.map((line) => line.startsWith(prefix) ? line.replace(prefix, 'The current `' + next + '` pin covers') : line).join('\n');
 }
 
+/** Return a deterministic changelog entry for a validated stable dependency release. */
+export function releaseFragment(name, version) {
+  if (!Object.hasOwn(PINS, name) || typeof version !== 'string' || !SEMVER.test(version)) {
+    throw new Error('Invalid dependency release');
+  }
+  const path = 'changelog.d/update-' + name + '-' + version.replaceAll('.', '-') + '.md';
+  const change = name === 'tools' ? 'Updated the bundled Imperium-Tools scripts to ' : 'Updated the Ratio checks to use ';
+  return { path, text: '---\nsection: Changed\n---\n- ' + change + version + '.\n' };
+}
+
+/** Require the pin and release entry. Allow Tools copies and deletions only at the two locks' paths. */
+export function checkStaged(paths, pin, fragment, allowed) {
+  const expected = new Set([pin, fragment, ...allowed]);
+  if (!paths.includes(pin) || !paths.includes(fragment) || paths.some((path) => !expected.has(path))) {
+    throw new Error('Unexpected dependency update paths');
+  }
+}
+
 function prepare(name, pin, release) {
   if (process.env.GH_TOKEN || process.env.GITHUB_TOKEN) throw new Error('Prepare must run without API credentials');
   const current = readJson(pin.path);
   if (!newer(release.version, checkedPin(current).version)) throw new Error('Refusing to downgrade');
+  let allowed = [];
   if (name === 'tools') {
     run(process.execPath, 'scripts/tools-sync.mjs', '--version', release.version);
     run(process.execPath, 'scripts/tools-sync.mjs', '--verify');
@@ -93,6 +112,7 @@ function prepare(name, pin, release) {
     if (lock.commit !== release.commit || lock.version !== release.version) throw new Error('Tools release changed');
     const guide = 'scripts/tools-sync/README.md';
     writeFileSync(guide, updatePinGuide(readFileSync(guide, 'utf8'), current.version, lock.version));
+    allowed = [guide, ...Object.keys(current.files), ...Object.keys(lock.files)];
     run('git', 'add', '-A', '--', 'scripts');
     const staged = new Set(run('git', 'ls-files', '-z', '--', 'scripts').split('\0'));
     if (Object.keys(lock.files).some((path) => !staged.has(path))) throw new Error('Missing staged Tools file');
@@ -100,6 +120,12 @@ function prepare(name, pin, release) {
     writeFileSync(pin.path, JSON.stringify(release, null, 2) + '\n');
     run('git', 'add', '--', pin.path);
   }
+  const fragment = releaseFragment(name, release.version);
+  mkdirSync('changelog.d', { recursive: true });
+  writeFileSync(fragment.path, fragment.text, { flag: 'wx' });
+  run('git', 'add', '--', fragment.path);
+  const paths = run('git', 'diff', '--cached', '--name-only', '--no-renames', '-z').split('\0').filter(Boolean);
+  checkStaged(paths, pin.path, fragment.path, allowed);
   run('git', '-c', 'user.name=github-actions[bot]', '-c', 'user.email=41898282+github-actions[bot]@users.noreply.github.com',
     'commit', '-m', 'chore(deps): update ' + name + ' to v' + release.version);
 }

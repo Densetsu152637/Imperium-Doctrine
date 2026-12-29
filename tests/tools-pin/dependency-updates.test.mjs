@@ -2,7 +2,7 @@ import '../sandbox-home.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { hasProposal, nextRelease, updatePinGuide } from '../../.github/dependency-updates.mjs';
+import { checkStaged, hasProposal, nextRelease, releaseFragment, updatePinGuide } from '../../.github/dependency-updates.mjs';
 
 const repo = 'Densetsu152637/Ratio';
 const current = { version: '0.9.0', commit: 'a'.repeat(40) };
@@ -53,6 +53,28 @@ test('Tools updates keep the documented scope and historical versions intact', (
   for (const stale of ['', guide + guide, guide.replace('0.5.0', '0.4.0')]) {
     assert.throws(() => updatePinGuide(stale, '0.5.0', '0.5.1'), /does not match/);
   }
+});
+
+test('generated PRs contain exactly the expected release fragment and dependency files', () => {
+  const ratio = releaseFragment('ratio', '0.12.0');
+  assert.deepEqual(ratio, {
+    path: 'changelog.d/update-ratio-0-12-0.md',
+    text: '---\nsection: Changed\n---\n- Updated the Ratio checks to use 0.12.0.\n',
+  });
+  const tools = releaseFragment('tools', '0.5.1');
+  assert.deepEqual(tools, {
+    path: 'changelog.d/update-tools-0-5-1.md',
+    text: '---\nsection: Changed\n---\n- Updated the bundled Imperium-Tools scripts to 0.5.1.\n',
+  });
+  assert.throws(() => releaseFragment('../tools', '0.5.1'), /Invalid dependency/);
+  assert.throws(() => releaseFragment('ratio', '0.1.1/../x'), /Invalid dependency/);
+  const pin = '.github/ratio-pin.json';
+  checkStaged([pin, ratio.path], pin, ratio.path, []);
+  for (const paths of [[pin], [ratio.path], [pin, tools.path], [pin, ratio.path, tools.path], [pin, ratio.path, 'scripts/other.mjs']]) {
+    assert.throws(() => checkStaged(paths, pin, ratio.path, []), /Unexpected dependency/);
+  }
+  const lock = 'scripts/imperium-tools.lock.json';
+  checkStaged([lock, tools.path, 'scripts/plan.mjs'], lock, tools.path, ['scripts/plan.mjs']);
 });
 
 test('the Ratio pin consumed by CI has a stable version and an immutable commit', () => {

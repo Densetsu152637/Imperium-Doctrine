@@ -7,7 +7,7 @@ The [Imperium dependency workflow](workflows/dependency-updates.yml) runs daily 
 - For [Imperium-Tools](../scripts/tools-sync/README.md), the job refreshes the copied scripts and lock, runs `tools-sync.mjs --verify` and checks the resolved commit again. Review added or removed package paths against the [release inventory](release-validation.md).
 - For Ratio, the job updates [the version and SHA](ratio-pin.json). The existing Docs workflow builds the exact SHA and runs the package and parity checks.
 
-The workflow uses branches named `ci/update-<dependency>-v<version>` and opens a PR against `main`. It waits while a proposal for that dependency remains open and skips a version previously closed against `main`. A retry after a successful push can reuse the existing branch only if its tree and parent match the prepared update. If the base changed or a branch differs, inspect the branch before retrying. Normal review and CI gates apply. The workflow cannot request a merge through its update commands.
+Each proposal includes one versioned changelog fragment. Preparation rejects unrelated staged paths and preserves existing fragments. The workflow uses branches named `ci/update-<dependency>-v<version>` and opens a PR against `main`. It waits while a proposal for that dependency remains open and skips a version previously closed against `main`. A retry after a successful push can reuse the existing branch only if its tree and parent match the prepared update. If the base changed or a branch differs, inspect the branch before retrying. Normal review and CI gates apply. The workflow cannot request a merge through its update commands.
 
 ## Credentials
 
