@@ -240,7 +240,7 @@ jobs:
           echo "RATIO_COMMIT=$commit" >> "$GITHUB_ENV"
       - name: Restore the pinned Ratio program
         id: ratio-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/ratio-bin
           key: ratio-${{ runner.os }}-${{ env.RATIO_COMMIT }}
