@@ -35,7 +35,7 @@ test('ci-scope: only a pull request into release/** is cheap', () => {
   for (const input of full) assert.equal(decideScope(input), 'full', JSON.stringify(input));
   assert.equal(decideScope(), 'full');
   assert.deepEqual(SYSTEMS.cheap, ['ubuntu-latest']);
-  assert.deepEqual(SYSTEMS.full, ['ubuntu-latest', 'windows-latest', 'macos-latest']);
+  assert.deepEqual(SYSTEMS.full, ['ubuntu-latest', 'windows-latest']);
 });
 
 test('ci-scope: the gate passes only when every job that should run succeeded', () => {
@@ -58,6 +58,11 @@ test('ci-scope: the command line writes the outputs and fails the gate closed', 
     assert.equal(readFileSync(output, 'utf8'), 'scope=cheap\nos=["ubuntu-latest"]\n');
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+  for (const event of ['pull_request', 'push', 'workflow_dispatch']) {
+    const result = run('scope', { EVENT_NAME: event, BASE_REF: 'main' });
+    assert.equal(result.status, 0, event);
+    assert.equal(result.stdout, 'scope=full\nos=["ubuntu-latest","windows-latest"]\n', event);
   }
   assert.equal(run('gate', { NEEDS: JSON.stringify(needsOf(green)), SCOPE: 'full' }).status, 0);
   for (const NEEDS of ['', 'not json', '{}', 'null']) assert.equal(run('gate', { NEEDS, SCOPE: 'cheap' }).status, 1, NEEDS);

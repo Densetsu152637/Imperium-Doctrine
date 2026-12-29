@@ -71,7 +71,7 @@ test('a docs-only PR traces its trigger, jobs, xhost scope and missing gate depe
   const scope = decideScope({ eventName: 'pull_request', baseRef: 'release/0.19.0' });
   assert.deepEqual(SYSTEMS[scope], ['ubuntu-latest']);
   const retargeted = decideScope({ eventName: 'pull_request', baseRef: 'main' });
-  assert.deepEqual(SYSTEMS[retargeted], ['ubuntu-latest', 'windows-latest', 'macos-latest']);
+  assert.deepEqual(SYSTEMS[retargeted], ['ubuntu-latest', 'windows-latest']);
   const dependencies = need('gate')?.slice(1, -1).split(', ');
   assert.deepEqual(dependencies, [...jobs.keys()].filter((name) => name !== 'gate'));
   assert.match(jobs.get('gate'), /always\(\)/);

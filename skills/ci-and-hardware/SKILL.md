@@ -9,6 +9,8 @@ Role: shared. Lane: core. Load when: building, testing or linting, or running ch
 
 ## CI-first checks
 
+**Imperium collection only.** The owner paused macOS and phone tests until they explicitly resume them. Preserve the tests and runner definitions. Do not schedule or run those tests locally or in CI, including on simulators and emulators. Exclude them from required checks and report their coverage as paused. Keep Linux, Windows and all other active checks required. Other projects retain their own defaults.
+
 Local builds, test suites and compiling linters (for example `cargo build`, `cargo test`, `cargo clippy`) take long and saturate the owner's disk and CPU, so agents do not run them on the owner's machine for routine validation. CI judges the work instead. Routine validation does not prewarm local build caches.
 
 - Do not run builds, test suites or compiling linters locally for routine validation (a `local-proof` receipt is exception (6) below). Before each push, or before handing back a commit you may not push, run the repository's quick checks (format, docs, changelog, golden files, single-file lint: the cheap CI job's commands that need no build, seconds; a linter that compiles, such as clippy, is not one) and report them. Commit, push the node branch under [publication](../../guides/git-publication.md) authority, and let CI judge the pushed revision: the full suite runs on the [release train](../../guides/git-publication.md#release-trains) PR that carries it (the cheap checks run on the forest PR under [merge evidence](../../guides/git-publication.md#merge-evidence) `hosted-ci`), and a node result reports CI as pending until then. Use the hosted result for that revision as the evidence.
