@@ -1,6 +1,6 @@
 // Every use the hooks make of the plan tool's review commands (design: plan-review.md), so a change in the Tools
 // release is adjusted here and nowhere else. The workflow's own forms are the block marked the same way in
-// workflows/plan-check.js (a workflow script cannot import). A tool without the commands (the pinned 0.5.0) makes
+// workflows/plan-check.js (a workflow script cannot import). A tool without the commands makes
 // every function here answer "nothing", so the hooks stay silent.
 //
 // ASSUMED FORMS until the Tools release fixes them:
