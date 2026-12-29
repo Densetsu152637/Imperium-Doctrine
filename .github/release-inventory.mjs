@@ -194,6 +194,7 @@ const REQUEST_QUEUE_PATHS = [
   'scripts/ledger/queue/commands.mjs',
   'scripts/ledger/queue/intake.mjs',
   'scripts/ledger/queue/replies.mjs',
+  'scripts/ledger/queue/split.mjs',
   'scripts/ledger/queue/state.mjs',
   'scripts/ledger/queue/text.mjs',
   'scripts/ledger/queue/transcript.mjs',

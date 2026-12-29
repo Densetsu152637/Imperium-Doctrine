@@ -88,6 +88,103 @@ describe('a message that lists several requests', () => {
     assert.deepEqual(partsOf('## Menu\n- fix the order\n\u2022 add icons'), ['Menu: fix the order', 'Menu: add icons']);
     assert.deepEqual(partsOf('Please fix these:\n- the icon is wrong\n- the tooltip is missing'), ['the icon is wrong', 'the tooltip is missing']);
   });
+  test('announced plain lines keep their section and the error details they introduce', () => {
+    const w = world();
+    const error = String.raw`unpacking C:\cache\example.zip: failed to unpack archive`;
+    const auto = 'got this errors for auto mode where it should automatically succeed:';
+    const intro = 'Please apply the following changes so they do not get lost.';
+    w.prompt(`${intro}
+
+A few improvements:
+
+local models modal:
+
+show the model size
+the download reports: Installing local search failed
+${error}
+
+settings modal:
+
+I do not see the light blue palette in appearance
+There should not be different options for dark and light palettes
+update channel exists twice in the same section
+
+environment config modal:
+
+cannot select a ratio profile or code mode
+
+session:
+
+${auto}
+Allow run node check.js?
+Allow run node report.js?
+
+The imperium-designated session working folder is for some reason outside of the sessions default working folder`);
+    assert.deepEqual(open(w).map((item) => item.text), [
+      intro,
+      'local models modal: show the model size',
+      `local models modal: the download reports: Installing local search failed ${error}`,
+      'settings modal: I do not see the light blue palette in appearance',
+      'settings modal: There should not be different options for dark and light palettes',
+      'settings modal: update channel exists twice in the same section',
+      'environment config modal: cannot select a ratio profile or code mode',
+      `session: ${auto} Allow run node check.js? Allow run node report.js?`,
+      'session: The imperium-designated session working folder is for some reason outside of the sessions default working folder',
+    ]);
+  });
+  test('the two introductory paragraphs stay separate from the announced requests', () => {
+    const review = 'I gave Claude these tasks, see what it has completed and finish off the rest in a wave:';
+    const queue = 'with the mod that queues tasks so they don\u2019t get wasted, ensure that when parsing the following ' +
+      'that they are saved as separate user requests. These should also be applied to the app';
+    const sections = 'A few improvements:\n\nsettings modal:\n\nshow the palette\n\nsession:\n\nshow the folder';
+    assert.deepEqual(partsOf(`${review}\n\n${queue}\n\n${sections}`), [
+      review, queue, 'settings modal: show the palette', 'session: show the folder',
+    ]);
+  });
+  test('a diagnostic cannot turn a vetoed heading into a request', () => {
+    const sections = 'A few improvements:\neditor:\nadd undo\n\nsession:\nshow the folder';
+    for (const heading of ['No action needed:', 'Examples:']) {
+      assert.equal(partsOf(`${sections}\n${heading}\nAllow run node check.js?`), null, heading);
+    }
+  });
+  test('short error labels stay with their diagnostics under the current section', () => {
+    const error = String.raw`unpacking C:\cache\example.zip: failed to unpack archive`;
+    const message = `A few improvements:
+
+models:
+Download errors:
+${error}
+
+session:
+Auto mode errors:
+
+Allow run node check.js?
+Allow run node verify.js?
+show the folder`;
+    assert.deepEqual(partsOf(message), [
+      `models: Download errors: ${error}`,
+      'session: Auto mode errors: Allow run node check.js? Allow run node verify.js?',
+      'session: show the folder',
+    ]);
+  });
+  test('a veto in any paragraph before the announcement keeps the message whole', () => {
+    const message = 'A few improvements:\neditor:\nadd undo\nshow the caret\npreview:\nshow line numbers';
+    const veto = 'No action needed. These are already done.';
+    assert.equal(partsOf(`${veto}\n\n${message}`), null);
+    assert.equal(partsOf(`Release notes.\n\n${veto}\n\n${message}`), null);
+    assert.equal(partsOf(`${veto}\n\nRelease notes.\n\n${message}`), null);
+    assert.equal(partsOf(`Save these so they don't get wasted. No need to do them.\n\n${message}`), null);
+  });
+  test('ambiguous plain lines and instructions to wait stay whole', () => {
+    const sections = 'editor:\nadd undo\nshow the caret\n\npreview:\nshow line numbers';
+    const announced = `A few improvements:\n\n${sections}`;
+    for (const message of [
+      sections, 'A few improvements:\neditor:\nthis paragraph\nwraps across lines',
+      `Hold off on these.\n\n${announced}`, `The tester said:\n${announced}`,
+      `\`\`\`\n${announced}\n\`\`\``, `<pasted_content>\n${announced}\n</pasted_content>`,
+      `A few improvements:\nsteps:\nopen editor\nthen save\npreview:\nadd search`,
+    ]) assert.equal(partsOf(message), null, message);
+  });
   test('a scheduled prompt with a list is withdrawn whole', () => {
     const w = world();
     const cron = 'Check the board:\n- check open pull requests\n- check failed runs';

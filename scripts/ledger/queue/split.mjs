@@ -160,6 +160,53 @@ function notRequests(list, heading) {
   return points[0].numbered && !announces && heads.filter((h) => asksForWork(h) && (!STATEMENT.test(h) || WANTED.test(h))).length * 2 < heads.length;
 }
 
+const PLAIN_INTRO = /^(?:(?:a few|some|several) )?(?:improvements|changes|requests):\s*$/i;
+const SECTION = /^[\p{L}\p{N}][\p{L}\p{N} &/-]*:$/u;
+const DIAGNOSTIC = /^(?:unpacking .+: failed to unpack\b|allow run .+\?$)/i;
+
+const PURPOSE = /\bso they (?:do not|don['\u2019]?t) get (?:lost|wasted)\b/gi;
+
+// A purpose clause about keeping the requests is not an instruction to withhold them.
+function vetoesPlainList({ para }) {
+  const lead = para.join(' ');
+  return FORBIDDEN.test(lead.replace(PURPOSE, '')) || NOT_REQUESTS.test(lead);
+}
+
+// Without markers, require an explicit announcement and multiple labelled sections. Leave mixed or
+// ambiguous formats to the ordinary parser so that prose, examples and literal blocks stay together.
+function plainSections(entries) {
+  const start = entries.findIndex((e) => !e.literal && PLAIN_INTRO.test(e.line));
+  if (start < 0) return null;
+  const before = entries.slice(0, start);
+  if (before.some((e) => e.literal || QUOTE.test(e.line) || BULLET.test(e.line) || NOT_REQUESTS.test(e.line))) return null;
+  const preamble = segments(before);
+  if (preamble.some(vetoesPlainList)) return null;
+  const lines = entries.slice(start + 1).filter((e) => e.literal || e.line.trim());
+  if (lines.some((e) => e.literal || QUOTE.test(e.line) || BULLET.test(e.line) || RULE.test(e.line))) return null;
+  const lists = [];
+  for (const [index, { line }] of lines.entries()) {
+    const text = line.trimEnd();
+    // A diagnostic can explain a request, but cannot override a veto in its label.
+    if (text.endsWith(':') && (FORBIDDEN.test(text) || NOT_REQUESTS.test(text))) return null;
+    const introducesDetail = DIAGNOSTIC.test(lines[index + 1]?.line.trim() ?? '');
+    const list = lists.at(-1);
+    if (!introducesDetail && SECTION.test(text) && words(text) <= LABEL_WORDS && !WANTED.test(text)) {
+      lists.push({ lead: [text], tight: true, points: [] });
+      continue;
+    }
+    if (!list || HELD_BACK.test(text)) return null;
+    if (/^\s/.test(text) || DIAGNOSTIC.test(text)) {
+      const point = list.points.at(-1);
+      if (!point) return null;
+      point.text.push(text.trim());
+    } else {
+      list.points.push({ numbered: false, text: [text] });
+    }
+  }
+  if (lists.length < 2 || lists.some((list) => !list.points.length || notRequests(list, bare(list.lead[0])))) return null;
+  return [...preamble, ...lists];
+}
+
 // Everything the owner wrote is kept, except thanks, an announcement and a heading that asks for nothing.
 const worthKeeping = (text) => Boolean(text) && kindOf(text) !== 'courtesy' && !isBare(text) && !(/^#{1,6}[ \t]/.test(text) && !asksForWork(text));
 
@@ -185,7 +232,7 @@ export function splitRequests(entries) {
   const first = kept.find((e) => !e.literal && e.line.trim());
   // A command keeps its arguments, and a code fence with no partner hides where the pasted text ends.
   if (!first || first.line.trim().startsWith('/') || kept.some((e) => !e.literal && FENCE.test(e.line))) return null;
-  const found = segments(kept);
+  const found = plainSections(kept) ?? segments(kept);
   const lastList = found.findLastIndex((s) => s.points);
   if (found.slice(0, lastList + 1).some((s) => HELD_BACK.test((s.para ?? s.lead).join('\n')))) return null;
   const parts = [];
