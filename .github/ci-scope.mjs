@@ -6,9 +6,13 @@
 import { appendFileSync } from 'node:fs';
 import { isMain } from '../scripts/hooks/lib/hook-io.mjs';
 
+const FULL_SYSTEMS = ['ubuntu-latest', 'windows-latest', 'macos-latest'];
+// Remove a runner from this list only when the Imperium owner explicitly resumes its tests.
+const PAUSED_SYSTEMS = ['macos-latest'];
+
 export const SYSTEMS = Object.freeze({
   cheap: Object.freeze(['ubuntu-latest']),
-  full: Object.freeze(['ubuntu-latest', 'windows-latest', 'macos-latest']),
+  full: Object.freeze(FULL_SYSTEMS.filter((os) => !PAUSED_SYSTEMS.includes(os))),
 });
 /** Jobs the gate waits for; the workflow's `gate` job must list exactly these in `needs`. */
 export const JOBS = Object.freeze(['scope', 'docs', 'tools-pin', 'xhost', 'ratio']);

@@ -5,7 +5,7 @@ on:
     # full run is the merge evidence. No path filter: the train must always get checks. Hosted only.
     branches: ['train/**']
   # A pull request into a release train (release/**) starts no hosted CI; the train's pull request into main runs every job
-  # on every system. `edited` starts CI for a pull request retargeted from a train to main. The cheap scope that
+  # on every active system. `edited` starts CI for a pull request retargeted from a train to main. The cheap scope that
   # .github/ci-scope.mjs still knows for a release/** base is therefore not reached by any pull request.
   pull_request:
     types: [opened, synchronize, reopened, edited]

@@ -2,7 +2,9 @@
 
 Role: shared. Lane: core. Load when: deciding which CI checks must be green to merge or release, or where the slow jobs run, in a project with an integration branch or CI that builds, tests or packages an application once per operating system.
 
-Slow jobs multiply CI cost, and one slow or unavailable runner (often macOS) can hold every PR. So only the standardised tests gate a merge into the integration branch, and every other job runs on the pull request into the release branch, normally the release train PR.
+Slow jobs can delay every PR. So only the standardised tests gate a merge into the integration branch, and every other job runs on the pull request into the release branch, normally the release train PR.
+
+For [Imperium only](SKILL.md#ci-first-checks), exclude paused macOS and phone tests from the gates below.
 
 <a id="no-tests-after-merge"></a>**No tests after a merge.** Normal tests never run on a push to `main`, an integration branch or a prerelease branch. They run on pull requests and on pushes to temporary `train/**` branches. After a merge only release jobs run. A project's stricter branch protection or an explicit user instruction wins, and a project may set other merge gates in its own instructions, but never tests after a merge.
 
