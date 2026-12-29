@@ -186,6 +186,8 @@ function plainSections(entries) {
   const lists = [];
   for (const [index, { line }] of lines.entries()) {
     const text = line.trimEnd();
+    // A diagnostic can explain a request, but cannot override a veto in its label.
+    if (text.endsWith(':') && (FORBIDDEN.test(text) || NOT_REQUESTS.test(text))) return null;
     const introducesDetail = DIAGNOSTIC.test(lines[index + 1]?.line.trim() ?? '');
     const list = lists.at(-1);
     if (!introducesDetail && SECTION.test(text) && words(text) <= LABEL_WORDS && !WANTED.test(text)) {

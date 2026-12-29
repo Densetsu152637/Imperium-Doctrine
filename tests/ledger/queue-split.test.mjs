@@ -132,6 +132,21 @@ The imperium-designated session working folder is for some reason outside of the
       'session: The imperium-designated session working folder is for some reason outside of the sessions default working folder',
     ]);
   });
+  test('the two introductory paragraphs stay separate from the announced requests', () => {
+    const review = 'I gave Claude these tasks, see what it has completed and finish off the rest in a wave:';
+    const queue = 'with the mod that queues tasks so they don\u2019t get wasted, ensure that when parsing the following ' +
+      'that they are saved as separate user requests. These should also be applied to the app';
+    const sections = 'A few improvements:\n\nsettings modal:\n\nshow the palette\n\nsession:\n\nshow the folder';
+    assert.deepEqual(partsOf(`${review}\n\n${queue}\n\n${sections}`), [
+      review, queue, 'settings modal: show the palette', 'session: show the folder',
+    ]);
+  });
+  test('a diagnostic cannot turn a vetoed heading into a request', () => {
+    const sections = 'A few improvements:\neditor:\nadd undo\n\nsession:\nshow the folder';
+    for (const heading of ['No action needed:', 'Examples:']) {
+      assert.equal(partsOf(`${sections}\n${heading}\nAllow run node check.js?`), null, heading);
+    }
+  });
   test('short error labels stay with their diagnostics under the current section', () => {
     const error = String.raw`unpacking C:\cache\example.zip: failed to unpack archive`;
     const message = `A few improvements:
