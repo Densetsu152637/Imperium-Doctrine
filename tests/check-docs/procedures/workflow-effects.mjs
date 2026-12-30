@@ -10,9 +10,10 @@ const agents = new Set(readdirSync(join(root, 'agents')).filter((file) => file.e
 const effectIds = (name, source) => workflowProblems(`workflows/${name}.js`, source, agents)
   .map(([, message]) => /^\[workflow-effect/.test(message) ? message.match(/^\[workflow-effect\/([^\]]+)\]/)?.[1] : null)
   .filter(Boolean);
-const sourceOf = (name) => readFileSync(join(root, 'workflows', `${name}.js`), 'utf8');
+const sourceOf = (name) => readFileSync(join(root, 'workflows', `${name}.js`), 'utf8').replace(/\r\n/g, '\n');
 const removeAll = (source, text) => source.split(text).join('');
 const ratioSourceOf = (name) => readFileSync(join(root, 'orchestrations', name, 'main.ratio'), 'utf8')
+  .replace(/\r\n/g, '\n')
   .replace(/\/\/ doctrine:prompts:begin[\s\S]*?\/\/ doctrine:prompts:end/, '');
 
 const mutations = {
@@ -64,7 +65,7 @@ const ratioEffectProblems = (name, source) => {
   if (name !== 'implement-node') return (ratioMutations[name] || [])
     .filter((field) => !source.toLowerCase().includes(ratioMarkerFor[field].toLowerCase()))
     .map((field) => effectIdFor[field])
-  const unbound = sourceSlice(source, 'fn writer_rules(no_builds: Bool)', '// doctrine:prompts:begin')
+  const unbound = sourceSlice(source, 'fn writer_rules(no_builds: Bool)', 'fn local_brief(')
   const bound = sourceSlice(source, 'let rules = if maybe.is_some(a.baseSha)', '\n  let checks =')
   const brief = sourceSlice(source, 'let brief = "Implement plan node {options.id}', '\n\n  adapter.write_head')
   const scoped = {
@@ -89,7 +90,7 @@ const ratioPolicyRegion = (name, source, field) => {
   if (name !== 'implement-node') return source
   if (field === 'boundRulesInterpolation') return sourceSlice(source, 'let brief = "Implement plan node {options.id}', '\n\n  adapter.write_head')
   if (field === 'unboundCommitGate' || field === 'boundDraftGate') return source
-  if (field.startsWith('unbound') || field === 'commitOnly') return sourceSlice(source, 'fn writer_rules(no_builds: Bool)', '// doctrine:prompts:begin')
+  if (field.startsWith('unbound') || field === 'commitOnly') return sourceSlice(source, 'fn writer_rules(no_builds: Bool)', 'fn local_brief(')
   return sourceSlice(source, 'let rules = if maybe.is_some(a.baseSha)', '\n  let checks =')
 }
 const ratioCallsites = {
