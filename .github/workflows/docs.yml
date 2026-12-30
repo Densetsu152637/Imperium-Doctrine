@@ -71,6 +71,23 @@ jobs:
           else
             node scripts/check-docs.mjs
           fi
+      - name: Check Blood guide examples (Linux x86-64)
+        shell: bash
+        timeout-minutes: 4
+        run: |
+          set -euo pipefail
+          [[ "${GITHUB_ACTIONS:-}" == 'true' && "${RUNNER_ENVIRONMENT:-}" == 'github-hosted' && "${RUNNER_OS:-}" == 'Linux' && "${RUNNER_ARCH:-}" == 'X64' ]] || { echo 'Blood compiler download is restricted to GitHub-hosted Linux x86-64.'; exit 1; }
+          archive="$RUNNER_TEMP/blood-0.0.27-linux-x86_64.tar.gz"
+          unpack="$RUNNER_TEMP/blood-0.0.27"
+          url='https://github.com/anomalyco/blood/releases/download/v0.0.27/blood-0.0.27-linux-x86_64.tar.gz'
+          curl --fail --location --silent --show-error --max-time 90 "$url" --output "$archive"
+          printf '%s  %s\n' 'cf8ed8424b7a6bf28425c3464ba9f4d4c005bd0a3c424a14df612ece0e28878a' "$archive" | sha256sum --check --status
+          echo 'Blood archive SHA-256 verified.'
+          mkdir -p "$unpack"
+          tar --extract --gzip --file "$archive" --directory "$unpack" --no-same-owner
+          mapfile -t binaries < <(find "$unpack" -type f -name blood -perm /111 -print)
+          [[ "${#binaries[@]}" -eq 1 ]] || { echo "Expected one executable Blood compiler, found ${#binaries[@]}"; exit 1; }
+          BLOOD_BIN="${binaries[0]}" node scripts/check-blood-examples.mjs
       - name: Check release version and changelog
         if: env.RELEASE_REF != ''
         shell: bash
