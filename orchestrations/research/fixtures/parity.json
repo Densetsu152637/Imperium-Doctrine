@@ -224,10 +224,10 @@
   },
   {
    "when": {
-    "path": "call:Read|sweep+read|doctrine:researcher|-|standard|978e3ed67c267755"
+    "path": "call:Read|sweep+read|doctrine:researcher|-|standard|5262a8475cb1fb28"
    },
    "ok": true,
-   "text": "PARITY:Read|sweep+read|doctrine:researcher|-|standard|978e3ed67c267755"
+   "text": "PARITY:Read|sweep+read|doctrine:researcher|-|standard|5262a8475cb1fb28"
   },
   {
    "when": {
@@ -238,10 +238,10 @@
   },
   {
    "when": {
-    "path": "call:Synthesize|synthesize|doctrine:researcher|-|standard|7a717426f5845778"
+    "path": "call:Synthesize|synthesize|doctrine:researcher|-|standard|fa7ac6bd7a515340"
    },
    "ok": true,
-   "text": "PARITY:Synthesize|synthesize|doctrine:researcher|-|standard|7a717426f5845778"
+   "text": "PARITY:Synthesize|synthesize|doctrine:researcher|-|standard|fa7ac6bd7a515340"
   },
   {
    "when": {
@@ -259,10 +259,10 @@
   },
   {
    "when": {
-    "path": "call:Sweep|sweep:1|doctrine:researcher|-|basic|e2b3115ed1f3613d"
+    "path": "call:Sweep|sweep:1|doctrine:researcher|-|basic|c191595387beb5ed"
    },
    "ok": true,
-   "text": "PARITY:Sweep|sweep:1|doctrine:researcher|-|basic|e2b3115ed1f3613d"
+   "text": "PARITY:Sweep|sweep:1|doctrine:researcher|-|basic|c191595387beb5ed"
   },
   {
    "when": {
@@ -273,10 +273,10 @@
   },
   {
    "when": {
-    "path": "call:Sweep|sweep:2|doctrine:researcher|-|basic|688613300844b869"
+    "path": "call:Sweep|sweep:2|doctrine:researcher|-|basic|d52f026f6ff3c557"
    },
    "ok": true,
-   "text": "PARITY:Sweep|sweep:2|doctrine:researcher|-|basic|688613300844b869"
+   "text": "PARITY:Sweep|sweep:2|doctrine:researcher|-|basic|d52f026f6ff3c557"
   },
   {
    "when": {
@@ -287,10 +287,10 @@
   },
   {
    "when": {
-    "path": "call:Sweep|sweep:3|doctrine:researcher|-|basic|355fdfa99bb9f6cc"
+    "path": "call:Sweep|sweep:3|doctrine:researcher|-|basic|326480054ef119d5"
    },
    "ok": true,
-   "text": "PARITY:Sweep|sweep:3|doctrine:researcher|-|basic|355fdfa99bb9f6cc"
+   "text": "PARITY:Sweep|sweep:3|doctrine:researcher|-|basic|326480054ef119d5"
   },
   {
    "when": {
@@ -301,10 +301,10 @@
   },
   {
    "when": {
-    "path": "call:Sweep|sweep:4|doctrine:researcher|-|basic|b7296606ce682f6e"
+    "path": "call:Sweep|sweep:4|doctrine:researcher|-|basic|84860caafee3f5e5"
    },
    "ok": true,
-   "text": "PARITY:Sweep|sweep:4|doctrine:researcher|-|basic|b7296606ce682f6e"
+   "text": "PARITY:Sweep|sweep:4|doctrine:researcher|-|basic|84860caafee3f5e5"
   },
   {
    "when": {
@@ -315,10 +315,10 @@
   },
   {
    "when": {
-    "path": "call:Sweep|sweep:5|doctrine:researcher|-|basic|0ead1f7d1015431f"
+    "path": "call:Sweep|sweep:5|doctrine:researcher|-|basic|329fd36308b0a383"
    },
    "ok": true,
-   "text": "PARITY:Sweep|sweep:5|doctrine:researcher|-|basic|0ead1f7d1015431f"
+   "text": "PARITY:Sweep|sweep:5|doctrine:researcher|-|basic|329fd36308b0a383"
   },
   {
    "when": {
@@ -329,10 +329,10 @@
   },
   {
    "when": {
-    "path": "call:Read|read:Advisory locks survey|doctrine:researcher|-|standard|087cd9d40866b9a6"
+    "path": "call:Read|read:Advisory locks survey|doctrine:researcher|-|standard|1ad461114bcac9f5"
    },
    "ok": true,
-   "text": "PARITY:Read|read:Advisory locks survey|doctrine:researcher|-|standard|087cd9d40866b9a6"
+   "text": "PARITY:Read|read:Advisory locks survey|doctrine:researcher|-|standard|1ad461114bcac9f5"
   },
   {
    "when": {
@@ -343,10 +343,10 @@
   },
   {
    "when": {
-    "path": "call:Read|read:Lessons from shared worktrees|doctrine:researcher|-|standard|b3f6665c3ef4f277"
+    "path": "call:Read|read:Lessons from shared worktrees|doctrine:researcher|-|standard|127b3b5bf2fefd5d"
    },
    "ok": true,
-   "text": "PARITY:Read|read:Lessons from shared worktrees|doctrine:researcher|-|standard|b3f6665c3ef4f277"
+   "text": "PARITY:Read|read:Lessons from shared worktrees|doctrine:researcher|-|standard|127b3b5bf2fefd5d"
   },
   {
    "when": {
@@ -357,10 +357,10 @@
   },
   {
    "when": {
-    "path": "call:Read|read:Lock file reference|doctrine:researcher|-|standard|8ba6b61425976c44"
+    "path": "call:Read|read:Lock file reference|doctrine:researcher|-|standard|c7948077f13e2f7a"
    },
    "ok": true,
-   "text": "PARITY:Read|read:Lock file reference|doctrine:researcher|-|standard|8ba6b61425976c44"
+   "text": "PARITY:Read|read:Lock file reference|doctrine:researcher|-|standard|c7948077f13e2f7a"
   },
   {
    "when": {
@@ -371,10 +371,10 @@
   },
   {
    "when": {
-    "path": "call:Read|read:Lockfile implementation|doctrine:researcher|-|standard|9c8733b53e8bfa1f"
+    "path": "call:Read|read:Lockfile implementation|doctrine:researcher|-|standard|d8231f0d6d607df5"
    },
    "ok": true,
-   "text": "PARITY:Read|read:Lockfile implementation|doctrine:researcher|-|standard|9c8733b53e8bfa1f"
+   "text": "PARITY:Read|read:Lockfile implementation|doctrine:researcher|-|standard|d8231f0d6d607df5"
   },
   {
    "when": {
@@ -385,10 +385,10 @@
   },
   {
    "when": {
-    "path": "call:Read|read:Stale lock after crash|doctrine:researcher|-|standard|f9e22f0eddcd4e87"
+    "path": "call:Read|read:Stale lock after crash|doctrine:researcher|-|standard|912c57503312f180"
    },
    "ok": true,
-   "text": "PARITY:Read|read:Stale lock after crash|doctrine:researcher|-|standard|f9e22f0eddcd4e87"
+   "text": "PARITY:Read|read:Stale lock after crash|doctrine:researcher|-|standard|912c57503312f180"
   },
   {
    "when": {
@@ -399,10 +399,10 @@
   },
   {
    "when": {
-    "path": "call:Read|read:Worktree guide|doctrine:researcher|-|standard|a7cb39ec980ccf12"
+    "path": "call:Read|read:Worktree guide|doctrine:researcher|-|standard|d021e167abb4d764"
    },
    "ok": true,
-   "text": "PARITY:Read|read:Worktree guide|doctrine:researcher|-|standard|a7cb39ec980ccf12"
+   "text": "PARITY:Read|read:Worktree guide|doctrine:researcher|-|standard|d021e167abb4d764"
   },
   {
    "when": {
@@ -413,10 +413,10 @@
   },
   {
    "when": {
-    "path": "call:Check|completeness:1|doctrine:critic|-|standard|831229e93807b228"
+    "path": "call:Check|completeness:1|doctrine:critic|-|standard|1e76d0c9b534576e"
    },
    "ok": true,
-   "text": "PARITY:Check|completeness:1|doctrine:critic|-|standard|831229e93807b228"
+   "text": "PARITY:Check|completeness:1|doctrine:critic|-|standard|1e76d0c9b534576e"
   },
   {
    "when": {
@@ -427,10 +427,10 @@
   },
   {
    "when": {
-    "path": "call:Sweep|gap:1.1|doctrine:researcher|-|basic|85c2df672e0cc901"
+    "path": "call:Sweep|gap:1.1|doctrine:researcher|-|basic|c59a262dce1808bb"
    },
    "ok": true,
-   "text": "PARITY:Sweep|gap:1.1|doctrine:researcher|-|basic|85c2df672e0cc901"
+   "text": "PARITY:Sweep|gap:1.1|doctrine:researcher|-|basic|c59a262dce1808bb"
   },
   {
    "when": {
@@ -441,10 +441,10 @@
   },
   {
    "when": {
-    "path": "call:Read|read:Windows file locking|doctrine:researcher|-|standard|f7aee1febc2aa0c6"
+    "path": "call:Read|read:Windows file locking|doctrine:researcher|-|standard|8a0407a5ee1cfcdd"
    },
    "ok": true,
-   "text": "PARITY:Read|read:Windows file locking|doctrine:researcher|-|standard|f7aee1febc2aa0c6"
+   "text": "PARITY:Read|read:Windows file locking|doctrine:researcher|-|standard|8a0407a5ee1cfcdd"
   },
   {
    "when": {
@@ -455,10 +455,10 @@
   },
   {
    "when": {
-    "path": "call:Synthesize|synthesize|doctrine:researcher|-|standard|89c987f3cd2cdc36"
+    "path": "call:Synthesize|synthesize|doctrine:researcher|-|standard|90d9194e314a2763"
    },
    "ok": true,
-   "text": "PARITY:Synthesize|synthesize|doctrine:researcher|-|standard|89c987f3cd2cdc36"
+   "text": "PARITY:Synthesize|synthesize|doctrine:researcher|-|standard|90d9194e314a2763"
   },
   {
    "when": {
@@ -476,10 +476,10 @@
   },
   {
    "when": {
-    "path": "call:Sweep|sweep:1|doctrine:researcher|-|basic|e2b3115ed1f3613d"
+    "path": "call:Sweep|sweep:1|doctrine:researcher|-|basic|c191595387beb5ed"
    },
    "ok": true,
-   "text": "PARITY:Sweep|sweep:1|doctrine:researcher|-|basic|e2b3115ed1f3613d"
+   "text": "PARITY:Sweep|sweep:1|doctrine:researcher|-|basic|c191595387beb5ed"
   },
   {
    "when": {
@@ -490,10 +490,10 @@
   },
   {
    "when": {
-    "path": "call:Sweep|sweep:2|doctrine:researcher|-|basic|688613300844b869"
+    "path": "call:Sweep|sweep:2|doctrine:researcher|-|basic|d52f026f6ff3c557"
    },
    "ok": true,
-   "text": "PARITY:Sweep|sweep:2|doctrine:researcher|-|basic|688613300844b869"
+   "text": "PARITY:Sweep|sweep:2|doctrine:researcher|-|basic|d52f026f6ff3c557"
   },
   {
    "when": {
@@ -504,10 +504,10 @@
   },
   {
    "when": {
-    "path": "call:Sweep|sweep:3|doctrine:researcher|-|basic|355fdfa99bb9f6cc"
+    "path": "call:Sweep|sweep:3|doctrine:researcher|-|basic|326480054ef119d5"
    },
    "ok": true,
-   "text": "PARITY:Sweep|sweep:3|doctrine:researcher|-|basic|355fdfa99bb9f6cc"
+   "text": "PARITY:Sweep|sweep:3|doctrine:researcher|-|basic|326480054ef119d5"
   },
   {
    "when": {
@@ -518,10 +518,10 @@
   },
   {
    "when": {
-    "path": "call:Sweep|sweep:4|doctrine:researcher|-|basic|b7296606ce682f6e"
+    "path": "call:Sweep|sweep:4|doctrine:researcher|-|basic|84860caafee3f5e5"
    },
    "ok": true,
-   "text": "PARITY:Sweep|sweep:4|doctrine:researcher|-|basic|b7296606ce682f6e"
+   "text": "PARITY:Sweep|sweep:4|doctrine:researcher|-|basic|84860caafee3f5e5"
   },
   {
    "when": {
@@ -532,10 +532,10 @@
   },
   {
    "when": {
-    "path": "call:Sweep|sweep:5|doctrine:researcher|-|basic|0ead1f7d1015431f"
+    "path": "call:Sweep|sweep:5|doctrine:researcher|-|basic|329fd36308b0a383"
    },
    "ok": true,
-   "text": "PARITY:Sweep|sweep:5|doctrine:researcher|-|basic|0ead1f7d1015431f"
+   "text": "PARITY:Sweep|sweep:5|doctrine:researcher|-|basic|329fd36308b0a383"
   },
   {
    "when": {
@@ -546,10 +546,10 @@
   },
   {
    "when": {
-    "path": "call:Read|read:Advisory locks survey|doctrine:researcher|-|standard|087cd9d40866b9a6"
+    "path": "call:Read|read:Advisory locks survey|doctrine:researcher|-|standard|1ad461114bcac9f5"
    },
    "ok": true,
-   "text": "PARITY:Read|read:Advisory locks survey|doctrine:researcher|-|standard|087cd9d40866b9a6"
+   "text": "PARITY:Read|read:Advisory locks survey|doctrine:researcher|-|standard|1ad461114bcac9f5"
   },
   {
    "when": {
@@ -560,10 +560,10 @@
   },
   {
    "when": {
-    "path": "call:Read|read:Lessons from shared worktrees|doctrine:researcher|-|standard|b3f6665c3ef4f277"
+    "path": "call:Read|read:Lessons from shared worktrees|doctrine:researcher|-|standard|127b3b5bf2fefd5d"
    },
    "ok": true,
-   "text": "PARITY:Read|read:Lessons from shared worktrees|doctrine:researcher|-|standard|b3f6665c3ef4f277"
+   "text": "PARITY:Read|read:Lessons from shared worktrees|doctrine:researcher|-|standard|127b3b5bf2fefd5d"
   },
   {
    "when": {
@@ -574,10 +574,10 @@
   },
   {
    "when": {
-    "path": "call:Read|read:Lock file reference|doctrine:researcher|-|standard|8ba6b61425976c44"
+    "path": "call:Read|read:Lock file reference|doctrine:researcher|-|standard|c7948077f13e2f7a"
    },
    "ok": true,
-   "text": "PARITY:Read|read:Lock file reference|doctrine:researcher|-|standard|8ba6b61425976c44"
+   "text": "PARITY:Read|read:Lock file reference|doctrine:researcher|-|standard|c7948077f13e2f7a"
   },
   {
    "when": {
@@ -588,10 +588,10 @@
   },
   {
    "when": {
-    "path": "call:Read|read:Lockfile implementation|doctrine:researcher|-|standard|9c8733b53e8bfa1f"
+    "path": "call:Read|read:Lockfile implementation|doctrine:researcher|-|standard|d8231f0d6d607df5"
    },
    "ok": true,
-   "text": "PARITY:Read|read:Lockfile implementation|doctrine:researcher|-|standard|9c8733b53e8bfa1f"
+   "text": "PARITY:Read|read:Lockfile implementation|doctrine:researcher|-|standard|d8231f0d6d607df5"
   },
   {
    "when": {
@@ -602,10 +602,10 @@
   },
   {
    "when": {
-    "path": "call:Read|read:Stale lock after crash|doctrine:researcher|-|standard|f9e22f0eddcd4e87"
+    "path": "call:Read|read:Stale lock after crash|doctrine:researcher|-|standard|912c57503312f180"
    },
    "ok": true,
-   "text": "PARITY:Read|read:Stale lock after crash|doctrine:researcher|-|standard|f9e22f0eddcd4e87"
+   "text": "PARITY:Read|read:Stale lock after crash|doctrine:researcher|-|standard|912c57503312f180"
   },
   {
    "when": {
@@ -616,10 +616,10 @@
   },
   {
    "when": {
-    "path": "call:Read|read:Worktree guide|doctrine:researcher|-|standard|a7cb39ec980ccf12"
+    "path": "call:Read|read:Worktree guide|doctrine:researcher|-|standard|d021e167abb4d764"
    },
    "ok": true,
-   "text": "PARITY:Read|read:Worktree guide|doctrine:researcher|-|standard|a7cb39ec980ccf12"
+   "text": "PARITY:Read|read:Worktree guide|doctrine:researcher|-|standard|d021e167abb4d764"
   },
   {
    "when": {
@@ -630,10 +630,10 @@
   },
   {
    "when": {
-    "path": "call:Check|completeness:1|doctrine:critic|-|standard|831229e93807b228"
+    "path": "call:Check|completeness:1|doctrine:critic|-|standard|1e76d0c9b534576e"
    },
    "ok": true,
-   "text": "PARITY:Check|completeness:1|doctrine:critic|-|standard|831229e93807b228"
+   "text": "PARITY:Check|completeness:1|doctrine:critic|-|standard|1e76d0c9b534576e"
   },
   {
    "when": {
@@ -644,10 +644,10 @@
   },
   {
    "when": {
-    "path": "call:Sweep|gap:1.1|doctrine:researcher|-|basic|85c2df672e0cc901"
+    "path": "call:Sweep|gap:1.1|doctrine:researcher|-|basic|c59a262dce1808bb"
    },
    "ok": true,
-   "text": "PARITY:Sweep|gap:1.1|doctrine:researcher|-|basic|85c2df672e0cc901"
+   "text": "PARITY:Sweep|gap:1.1|doctrine:researcher|-|basic|c59a262dce1808bb"
   },
   {
    "when": {
@@ -658,10 +658,10 @@
   },
   {
    "when": {
-    "path": "call:Read|read:Windows file locking|doctrine:researcher|-|standard|f7aee1febc2aa0c6"
+    "path": "call:Read|read:Windows file locking|doctrine:researcher|-|standard|8a0407a5ee1cfcdd"
    },
    "ok": true,
-   "text": "PARITY:Read|read:Windows file locking|doctrine:researcher|-|standard|f7aee1febc2aa0c6"
+   "text": "PARITY:Read|read:Windows file locking|doctrine:researcher|-|standard|8a0407a5ee1cfcdd"
   },
   {
    "when": {
@@ -672,10 +672,10 @@
   },
   {
    "when": {
-    "path": "call:Check|completeness:2|doctrine:critic|-|standard|5eb767b8bf6f3e06"
+    "path": "call:Check|completeness:2|doctrine:critic|-|standard|aa98016daf28bcbc"
    },
    "ok": true,
-   "text": "PARITY:Check|completeness:2|doctrine:critic|-|standard|5eb767b8bf6f3e06"
+   "text": "PARITY:Check|completeness:2|doctrine:critic|-|standard|aa98016daf28bcbc"
   },
   {
    "when": {
@@ -686,23 +686,23 @@
   },
   {
    "when": {
-    "path": "call:Synthesize|synthesize|doctrine:researcher|-|standard|7450552bd9c4292d"
+    "path": "call:Synthesize|synthesize|doctrine:researcher|-|standard|19c80f98f020cf7c"
    },
    "ok": true,
-   "text": "PARITY:Synthesize|synthesize|doctrine:researcher|-|standard|7450552bd9c4292d"
+   "text": "PARITY:Synthesize|synthesize|doctrine:researcher|-|standard|19c80f98f020cf7c"
   }
  ],
  "tiers": {
   "1": {
    "calls": [
     {
-     "id": "Read|sweep+read|doctrine:researcher|-|standard|978e3ed67c267755",
+     "id": "Read|sweep+read|doctrine:researcher|-|standard|5262a8475cb1fb28",
      "label": "sweep+read",
      "barrier": null,
      "branch": null
     },
     {
-     "id": "Synthesize|synthesize|doctrine:researcher|-|standard|7a717426f5845778",
+     "id": "Synthesize|synthesize|doctrine:researcher|-|standard|fa7ac6bd7a515340",
      "label": "synthesize",
      "barrier": null,
      "branch": null
@@ -746,91 +746,91 @@
   "2": {
    "calls": [
     {
-     "id": "Sweep|sweep:1|doctrine:researcher|-|basic|e2b3115ed1f3613d",
+     "id": "Sweep|sweep:1|doctrine:researcher|-|basic|c191595387beb5ed",
      "label": "sweep:1",
      "barrier": 1,
      "branch": 0
     },
     {
-     "id": "Sweep|sweep:2|doctrine:researcher|-|basic|688613300844b869",
+     "id": "Sweep|sweep:2|doctrine:researcher|-|basic|d52f026f6ff3c557",
      "label": "sweep:2",
      "barrier": 1,
      "branch": 1
     },
     {
-     "id": "Sweep|sweep:3|doctrine:researcher|-|basic|355fdfa99bb9f6cc",
+     "id": "Sweep|sweep:3|doctrine:researcher|-|basic|326480054ef119d5",
      "label": "sweep:3",
      "barrier": 1,
      "branch": 2
     },
     {
-     "id": "Sweep|sweep:4|doctrine:researcher|-|basic|b7296606ce682f6e",
+     "id": "Sweep|sweep:4|doctrine:researcher|-|basic|84860caafee3f5e5",
      "label": "sweep:4",
      "barrier": 1,
      "branch": 3
     },
     {
-     "id": "Sweep|sweep:5|doctrine:researcher|-|basic|0ead1f7d1015431f",
+     "id": "Sweep|sweep:5|doctrine:researcher|-|basic|329fd36308b0a383",
      "label": "sweep:5",
      "barrier": 1,
      "branch": 4
     },
     {
-     "id": "Read|read:Advisory locks survey|doctrine:researcher|-|standard|087cd9d40866b9a6",
+     "id": "Read|read:Advisory locks survey|doctrine:researcher|-|standard|1ad461114bcac9f5",
      "label": "read:Advisory locks survey",
      "barrier": 2,
      "branch": 4
     },
     {
-     "id": "Read|read:Lessons from shared worktrees|doctrine:researcher|-|standard|b3f6665c3ef4f277",
+     "id": "Read|read:Lessons from shared worktrees|doctrine:researcher|-|standard|127b3b5bf2fefd5d",
      "label": "read:Lessons from shared worktrees",
      "barrier": 2,
      "branch": 5
     },
     {
-     "id": "Read|read:Lock file reference|doctrine:researcher|-|standard|8ba6b61425976c44",
+     "id": "Read|read:Lock file reference|doctrine:researcher|-|standard|c7948077f13e2f7a",
      "label": "read:Lock file reference",
      "barrier": 2,
      "branch": 0
     },
     {
-     "id": "Read|read:Lockfile implementation|doctrine:researcher|-|standard|9c8733b53e8bfa1f",
+     "id": "Read|read:Lockfile implementation|doctrine:researcher|-|standard|d8231f0d6d607df5",
      "label": "read:Lockfile implementation",
      "barrier": 2,
      "branch": 1
     },
     {
-     "id": "Read|read:Stale lock after crash|doctrine:researcher|-|standard|f9e22f0eddcd4e87",
+     "id": "Read|read:Stale lock after crash|doctrine:researcher|-|standard|912c57503312f180",
      "label": "read:Stale lock after crash",
      "barrier": 2,
      "branch": 3
     },
     {
-     "id": "Read|read:Worktree guide|doctrine:researcher|-|standard|a7cb39ec980ccf12",
+     "id": "Read|read:Worktree guide|doctrine:researcher|-|standard|d021e167abb4d764",
      "label": "read:Worktree guide",
      "barrier": 2,
      "branch": 2
     },
     {
-     "id": "Check|completeness:1|doctrine:critic|-|standard|831229e93807b228",
+     "id": "Check|completeness:1|doctrine:critic|-|standard|1e76d0c9b534576e",
      "label": "completeness:1",
      "barrier": null,
      "branch": null
     },
     {
-     "id": "Sweep|gap:1.1|doctrine:researcher|-|basic|85c2df672e0cc901",
+     "id": "Sweep|gap:1.1|doctrine:researcher|-|basic|c59a262dce1808bb",
      "label": "gap:1.1",
      "barrier": 3,
      "branch": 0
     },
     {
-     "id": "Read|read:Windows file locking|doctrine:researcher|-|standard|f7aee1febc2aa0c6",
+     "id": "Read|read:Windows file locking|doctrine:researcher|-|standard|8a0407a5ee1cfcdd",
      "label": "read:Windows file locking",
      "barrier": 4,
      "branch": 0
     },
     {
-     "id": "Synthesize|synthesize|doctrine:researcher|-|standard|89c987f3cd2cdc36",
+     "id": "Synthesize|synthesize|doctrine:researcher|-|standard|90d9194e314a2763",
      "label": "synthesize",
      "barrier": null,
      "branch": null
@@ -877,97 +877,97 @@
   "3": {
    "calls": [
     {
-     "id": "Sweep|sweep:1|doctrine:researcher|-|basic|e2b3115ed1f3613d",
+     "id": "Sweep|sweep:1|doctrine:researcher|-|basic|c191595387beb5ed",
      "label": "sweep:1",
      "barrier": 1,
      "branch": 0
     },
     {
-     "id": "Sweep|sweep:2|doctrine:researcher|-|basic|688613300844b869",
+     "id": "Sweep|sweep:2|doctrine:researcher|-|basic|d52f026f6ff3c557",
      "label": "sweep:2",
      "barrier": 1,
      "branch": 1
     },
     {
-     "id": "Sweep|sweep:3|doctrine:researcher|-|basic|355fdfa99bb9f6cc",
+     "id": "Sweep|sweep:3|doctrine:researcher|-|basic|326480054ef119d5",
      "label": "sweep:3",
      "barrier": 1,
      "branch": 2
     },
     {
-     "id": "Sweep|sweep:4|doctrine:researcher|-|basic|b7296606ce682f6e",
+     "id": "Sweep|sweep:4|doctrine:researcher|-|basic|84860caafee3f5e5",
      "label": "sweep:4",
      "barrier": 1,
      "branch": 3
     },
     {
-     "id": "Sweep|sweep:5|doctrine:researcher|-|basic|0ead1f7d1015431f",
+     "id": "Sweep|sweep:5|doctrine:researcher|-|basic|329fd36308b0a383",
      "label": "sweep:5",
      "barrier": 1,
      "branch": 4
     },
     {
-     "id": "Read|read:Advisory locks survey|doctrine:researcher|-|standard|087cd9d40866b9a6",
+     "id": "Read|read:Advisory locks survey|doctrine:researcher|-|standard|1ad461114bcac9f5",
      "label": "read:Advisory locks survey",
      "barrier": 2,
      "branch": 4
     },
     {
-     "id": "Read|read:Lessons from shared worktrees|doctrine:researcher|-|standard|b3f6665c3ef4f277",
+     "id": "Read|read:Lessons from shared worktrees|doctrine:researcher|-|standard|127b3b5bf2fefd5d",
      "label": "read:Lessons from shared worktrees",
      "barrier": 2,
      "branch": 5
     },
     {
-     "id": "Read|read:Lock file reference|doctrine:researcher|-|standard|8ba6b61425976c44",
+     "id": "Read|read:Lock file reference|doctrine:researcher|-|standard|c7948077f13e2f7a",
      "label": "read:Lock file reference",
      "barrier": 2,
      "branch": 0
     },
     {
-     "id": "Read|read:Lockfile implementation|doctrine:researcher|-|standard|9c8733b53e8bfa1f",
+     "id": "Read|read:Lockfile implementation|doctrine:researcher|-|standard|d8231f0d6d607df5",
      "label": "read:Lockfile implementation",
      "barrier": 2,
      "branch": 1
     },
     {
-     "id": "Read|read:Stale lock after crash|doctrine:researcher|-|standard|f9e22f0eddcd4e87",
+     "id": "Read|read:Stale lock after crash|doctrine:researcher|-|standard|912c57503312f180",
      "label": "read:Stale lock after crash",
      "barrier": 2,
      "branch": 3
     },
     {
-     "id": "Read|read:Worktree guide|doctrine:researcher|-|standard|a7cb39ec980ccf12",
+     "id": "Read|read:Worktree guide|doctrine:researcher|-|standard|d021e167abb4d764",
      "label": "read:Worktree guide",
      "barrier": 2,
      "branch": 2
     },
     {
-     "id": "Check|completeness:1|doctrine:critic|-|standard|831229e93807b228",
+     "id": "Check|completeness:1|doctrine:critic|-|standard|1e76d0c9b534576e",
      "label": "completeness:1",
      "barrier": null,
      "branch": null
     },
     {
-     "id": "Sweep|gap:1.1|doctrine:researcher|-|basic|85c2df672e0cc901",
+     "id": "Sweep|gap:1.1|doctrine:researcher|-|basic|c59a262dce1808bb",
      "label": "gap:1.1",
      "barrier": 3,
      "branch": 0
     },
     {
-     "id": "Read|read:Windows file locking|doctrine:researcher|-|standard|f7aee1febc2aa0c6",
+     "id": "Read|read:Windows file locking|doctrine:researcher|-|standard|8a0407a5ee1cfcdd",
      "label": "read:Windows file locking",
      "barrier": 4,
      "branch": 0
     },
     {
-     "id": "Check|completeness:2|doctrine:critic|-|standard|5eb767b8bf6f3e06",
+     "id": "Check|completeness:2|doctrine:critic|-|standard|aa98016daf28bcbc",
      "label": "completeness:2",
      "barrier": null,
      "branch": null
     },
     {
-     "id": "Synthesize|synthesize|doctrine:researcher|-|standard|7450552bd9c4292d",
+     "id": "Synthesize|synthesize|doctrine:researcher|-|standard|19c80f98f020cf7c",
      "label": "synthesize",
      "barrier": null,
      "branch": null

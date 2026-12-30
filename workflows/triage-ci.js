@@ -64,7 +64,7 @@ const TIER = a.tier || 2
 const checks = a.checks || []
 const where = a.repo ? ` The checkout at the failing commit is ${a.repo}.` : ''
 const reg = a.register ? ` Compare with the register at ${a.register}.` : ''
-const RULES = 'Read-only: do not rerun jobs, push, comment, merge or edit files. Do not run builds or test suites; read logs and code.'
+const RULES = 'Read-only: do not manually rerun or trigger CI jobs, push, comment, merge any remote branch or pull request, or edit files. Do not run builds or test suites; read logs and code. A proposed rerun is a route for root to consider, never an action for this workflow or its agents.'
 const CLASSES = ['flake', 'infra', 'real', 'unknown']
 
 const CLASS = {

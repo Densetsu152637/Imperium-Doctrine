@@ -78,7 +78,7 @@ const ALL_MODALITIES = a.modalities || [
 ]
 const MODALITIES = a.modalities ? ALL_MODALITIES : ALL_MODALITIES.slice(0, TIER <= 1 ? 2 : 5)
 const ctx = a.context ? `\nContext: ${a.context}` : ''
-const RULES = 'Follow the Doctrine research skill: prefer primary sources, record dates and versions, separate evidence from inference. Do not edit code, commit or push.'
+const RULES = 'Follow the Doctrine research skill: prefer primary sources, record dates and versions, separate evidence from inference. Do not edit code, commit or push; do not merge any remote branch or pull request, and do not manually rerun or trigger CI jobs.'
 const BLIND = a.blindCritic === true
 const RECORD = a.record === true
 // Blind-first (DCT-ORIGWF/13): the first critic is told it sees no answer yet. Empty when the flag is unset, so the default prompt is unchanged.
@@ -146,7 +146,7 @@ Search by these angles: ${MODALITIES.join('; ')}. Deep-read the ${DEPTH} most re
   phase('Synthesize')
   const final1 = ledger1.length ? await agent(
     `Synthesize the research on "${question}"${ctx}
-Build a cited answer: each claim with its source URLs and strength, an overall confidence, and the gaps that remain (no completeness check ran). Distinguish evidence from inference.${a.report ? ` Also write the full report as Markdown to ${a.report}; write nothing else.` : ' Write no files.'}
+Build a cited answer: each claim with its source URLs and strength, an overall confidence, and the gaps that remain (no completeness check ran). Distinguish evidence from inference.${a.report ? ` Also write the full report as Markdown to ${a.report}; write nothing else.` : ' Write no files.'} ${RULES}
 Ledger:
 ${JSON.stringify(ledger1, null, 1)}`,
     { label: 'synthesize', phase: 'Synthesize', schema: replySchema(FINAL, 'Summary'), model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:researcher' }
@@ -185,7 +185,7 @@ let gapRounds = 0
 for (let round = 1; round <= ROUNDS; round++) {
   const check = await agent(
     `Completeness critic (round ${round}) for research on "${question}"${ctx}
-Modalities run: ${MODALITIES.join('; ')}${failedModalities.length ? ` (failed: ${failedModalities.join('; ')})` : ''}. Sources read: ${notes.length}.${blindNote}
+Modalities run: ${MODALITIES.join('; ')}${failedModalities.length ? ` (failed: ${failedModalities.join('; ')})` : ''}. Sources read: ${notes.length}.${blindNote} ${RULES}
 List what is missing: an unrun search angle, a claim with a single weak source, a contradiction left unresolved, an obvious source not read. Give one concrete search for each gap; return none if coverage is adequate.
 Ledger:
 ${JSON.stringify(ledger(), null, 1)}`,
@@ -208,7 +208,7 @@ if (!ROUNDS) log('Tier 1: completeness check skipped')
 phase('Synthesize')
 const final = await agent(
   `Synthesize the research on "${question}"${ctx}
-Build a cited answer: each claim with its source URLs and strength, an overall confidence, and the gaps that remain${gaps.length ? ` (the completeness critic named: ${gaps.map((g) => g.gap).join('; ')})` : ''}. Distinguish evidence from inference.${a.report ? ` Also write the full report as Markdown to ${a.report}; write nothing else.` : ' Write no files.'}
+Build a cited answer: each claim with its source URLs and strength, an overall confidence, and the gaps that remain${gaps.length ? ` (the completeness critic named: ${gaps.map((g) => g.gap).join('; ')})` : ''}. Distinguish evidence from inference.${a.report ? ` Also write the full report as Markdown to ${a.report}; write nothing else.` : ' Write no files.'} ${RULES}
 Ledger:
 ${JSON.stringify(ledger(), null, 1)}`,
   { label: 'synthesize', phase: 'Synthesize', schema: replySchema(FINAL, 'Summary'), model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:researcher' }
@@ -220,7 +220,7 @@ let draftGaps = []
 if (BLIND && final) {
   const draft = await agent(
     `Draft critic for research on "${question}"${ctx}
-The evidence ledger was assessed before this answer was read. Compare the answer with the ledger: list each place where its answer, confidence or claims go beyond or disagree with the ledger. Return none if there are none. Keep each disagreement as stated; do not weigh or vote on them.
+The evidence ledger was assessed before this answer was read. Compare the answer with the ledger: list each place where its answer, confidence or claims go beyond or disagree with the ledger. Return none if there are none. Keep each disagreement as stated; do not weigh or vote on them. ${RULES}
 Answer:
 ${JSON.stringify(final, null, 1)}
 Ledger:

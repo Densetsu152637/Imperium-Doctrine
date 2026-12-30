@@ -72,7 +72,7 @@ const unplaced = placed.filter((p) => !fits(p)).map((p) => `${p.id}: repo "${p.r
 const TIER = input.tier || 2
 const BUDGET = input.budget || 6000
 const known = (input.known || []).length ? ` Known in-flight defects (mark "known", do not report as new): ${input.known.join('; ')}.` : ''
-const RULES = `Read-only: do not edit files, commit, push or merge.${input.noBuilds === false ? ' Builds, tests and local-model runs take a hardware lock lease (CPU, RAM, disk; GPU and VRAM for local models), queue on refusal and never bypass it.' : ' Do not run builds or test suites (the machine may be CPU-bound); read, grep and reason.'} Every finding needs path:line, a decisive excerpt or reasoning, the real impact and the smallest fix. No style nitpicks.${known}${input.rules ? ` ${input.rules}` : ''}`
+const RULES = `Read-only: do not edit files, commit or push; do not merge any remote branch or pull request, and do not manually rerun or trigger CI jobs.${input.noBuilds === false ? ' Builds, tests and local-model runs take a hardware lock lease (CPU, RAM, disk; GPU and VRAM for local models), queue on refusal and never bypass it.' : ' Do not run builds or test suites (the machine may be CPU-bound); read, grep and reason.'} Every finding needs path:line, a decisive excerpt or reasoning, the real impact and the smallest fix. No style nitpicks.${known}${input.rules ? ` ${input.rules}` : ''}`
 
 const SEV = ['critical', 'high', 'medium', 'low']
 const FINDING = {
@@ -145,6 +145,7 @@ Prefix ids with ${u.id}-S.`,
 
 const verify = (u, findings, lens) => agent(
   `Independent verifier (${lens} lens) for partition ${u.id} of ${u.repo}, checkout ${u.root} (read-only). For EACH finding, open the cited code and try to REFUTE it under the ${lens} lens: does the code really do this, is the impact real and reachable, is it handled elsewhere, is it a known in-flight defect? Default real=false when the evidence does not hold. Give a corrected severity.
+${RULES}
 Findings:
 ${JSON.stringify(findings, null, 1)}`,
   { label: `verify-${lens.split(' ')[0]}:${u.id}`, phase: 'Verify', schema: replySchema(VERDICTS, 'Votes'), model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:critic' }
@@ -152,6 +153,7 @@ ${JSON.stringify(findings, null, 1)}`,
 
 const arbitrate = (u, disputed) => agent(
   `Arbiter for disputed findings in ${u.id} of ${u.repo} (checkout ${u.root}, read-only). Two verifiers disagreed. For each, read the code and both reasons, then decide real or not, with severity.
+${RULES}
 ${JSON.stringify(disputed, null, 1)}`,
   { label: `arbiter:${u.id}`, phase: 'Verify', schema: replySchema(VERDICTS, 'Votes'), model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:critic' }
 )
@@ -242,7 +244,7 @@ if (TIER <= 1) {
   const findings = parts.flatMap((p) => p.confirmed.map((f) => ({ ...f, repo: p.repo })))
   phase('Synthesize')
   const synthesis = findings.length ? await agent(
-    `Group these unverified swarm-review findings into fix nodes (one node = one PR, sized as a minor set, a few medium fixes or one large fix, with boolean acceptance checks); mark each finding's node and keep severities. Write no files; do not edit code, commit, push or merge.
+    `Group these unverified swarm-review findings into fix nodes (one node = one PR, sized as a minor set, a few medium fixes or one large fix, with boolean acceptance checks); mark each finding's node and keep severities. Write no files; do not edit code, commit or push, merge any remote branch or pull request, or manually rerun or trigger CI jobs.
 ${JSON.stringify(findings, null, 1)}`,
     { label: 'synthesize', phase: 'Synthesize', schema: replySchema(NODES, 'Synthesis'), model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:architect' }
   ) : null
@@ -291,7 +293,7 @@ const synthesis = findings.length ? await agent(
 1. Deduplicate findings that are the same defect.
 2. Group them into fix nodes (one node = one PR: one implementer, one critic gate, boolean acceptance checks verifiable in CI; each node is a minor set of related fixes, a few medium fixes or one large fix, so collate small same-area fixes into one minor-set node and never make one node per finding; security-relevant marked). Order critical and high security first.
 ${input.report ? `3. Write the full report (every confirmed finding with location, evidence, fix and its node) as Markdown to ${input.report}; write nothing else.` : '3. Write no files.'}
-Do not edit code, commit, push or merge.
+Do not edit code, commit or push, merge any remote branch or pull request, or manually rerun or trigger CI jobs.
 Findings:
 ${JSON.stringify(findings, null, 1)}`,
   { label: 'synthesize', phase: 'Synthesize', schema: replySchema(NODES, 'Synthesis'), model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:architect' }

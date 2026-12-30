@@ -25,8 +25,8 @@ const replySchema = (legacy, report) => strictReplies ? STRICT_REPLIES[report] :
 // doctrine:prompts:begin
 const PROMPTS = {
   context: (v) => `\nContext: ${v.context}`,
-  ideate: (v) => `Innovation panel, lens "${v.name}": ${v.lean}.\nProblem: ${v.problem}${v.context}\nPropose up to ${v.count} distinct ideas that come from this lens only; the other panelists cover ${v.others}, so do not drift into their directions. For each, give a title, the idea and the cheapest test that would prove or kill it. Propose only: edit, commit and push nothing.`,
-  judge: (v) => `Judge an innovation panel for the problem: ${v.problem}${v.context}\nMerge duplicates across lenses, then tier every idea (promising, speculative, reject) with a 0-10 score and a reason grounded in feasibility, novelty and the cost of its test. Synthesize the strongest direction, grafting the best parts of runners-up, and list concrete next steps. Edit, commit and push nothing.\nIdeas:\n${v.ideas}`,
+  ideate: (v) => `Innovation panel, lens "${v.name}": ${v.lean}.\nProblem: ${v.problem}${v.context}\nPropose up to ${v.count} distinct ideas that come from this lens only; the other panelists cover ${v.others}, so do not drift into their directions. For each, give a title, the idea and the cheapest test that would prove or kill it. Propose only: edit, commit or push nothing; do not merge any remote branch or pull request, and do not manually rerun or trigger CI jobs.`,
+  judge: (v) => `Judge an innovation panel for the problem: ${v.problem}${v.context}\nMerge duplicates across lenses, then tier every idea (promising, speculative, reject) with a 0-10 score and a reason grounded in feasibility, novelty and the cost of its test. Synthesize the strongest direction, grafting the best parts of runners-up, and list concrete next steps. Edit, commit or push nothing; do not merge any remote branch or pull request, and do not manually rerun or trigger CI jobs.\nIdeas:\n${v.ideas}`,
 }
 // doctrine:prompts:end
 

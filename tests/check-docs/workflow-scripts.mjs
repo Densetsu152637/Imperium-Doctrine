@@ -10,6 +10,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { contentOf } from '../../scripts/swarm-train/plan-review.mjs';
 import { agentCalls, parseLiteral, phaseUses, workflowProblems } from '../../scripts/check-docs/workflow-scripts.mjs';
+import { WORKFLOW_EFFECT_NEGATIVE_FIXTURES, workflowEffectProblems } from './procedures/workflow-effects.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const AGENTS = new Set(['critic', 'implementer']);
@@ -247,6 +248,47 @@ const CASES = {
   'salvage-leaf': [{ worktree: 'F:/w', task: 'node/x', preserveDir: 'F:/p', resultFile: 'F:/w/result.md', goals: ['g'], acceptance: ['a'], expectedHead: 'h', leafStopped: true }],
   'security-assess': [{ mode: 'review', repo: 'F:/a' }, { mode: 'vet-tooling', components: ['h', 'm'].map((n) => ({ name: n, path: `F:/c/${n}`, kind: 'hook' })) }],
 };
+
+test('delegated workflow prompts forbid remote merges, manual CI reruns and unauthorized pushes', async () => {
+  for (const fixture of WORKFLOW_EFFECT_NEGATIVE_FIXTURES) {
+    assert.notDeepEqual(workflowEffectProblems(fixture.mode, fixture.prompt), [], `${fixture.mode} negative control was accepted`);
+  }
+
+  const readonly = ['swarm-review', 'review-changes', 'research', 'innovate', 'triage-ci'];
+  for (const name of readonly) {
+    const counter = { agents: 0, calls: [] };
+    const args = name === 'triage-ci' ? CASES[name][0] : CASES[name][0];
+    await dryRun(name, args, counter);
+    assert.ok(counter.calls.length, `${name}: no populated prompt was captured`);
+    for (const { prompt } of counter.calls) {
+      assert.deepEqual(workflowEffectProblems('readonly', prompt), [], `${name}: ${prompt.slice(0, 100)}`);
+    }
+  }
+
+  for (const [args, mode] of [
+    [CASES['implement-node'][0], 'implementer-publish'],
+    [{ ...CASES['implement-node'][0], commitOnly: true }, 'implementer-commit-only'],
+    [{ ...CASES['implement-node'][0], buildOnly: true }, 'implementer-commit-only'],
+  ]) {
+    const counter = { agents: 0, calls: [] };
+    await dryRun('implement-node', args, counter);
+    const writers = counter.calls.filter(({ opts }) => opts.agentType === 'doctrine:implementer');
+    assert.ok(writers.length, `${mode}: no implementer prompt was captured`);
+    for (const { prompt } of writers) assert.deepEqual(workflowEffectProblems(mode, prompt), [], `${mode}: ${prompt.slice(0, 100)}`);
+  }
+
+  const train = { agents: 0, calls: [] };
+  await dryRun('swarm-roadmap', { nodes: NODES, writers: { default: 2 }, tier: 1 }, train);
+  assert.ok(train.calls.length, 'swarm-roadmap: no populated prompt was captured');
+  const joiners = train.calls.filter(({ opts }) => /^merge:/.test(opts.label || ''));
+  assert.ok(joiners.length, 'swarm-roadmap: no populated local join prompt was captured');
+  for (const { prompt } of joiners) assert.deepEqual(workflowEffectProblems('swarm-local-join', prompt), [], `swarm-roadmap join: ${prompt.slice(0, 100)}`);
+  const otherWriters = train.calls.filter(({ opts }) => opts.agentType === 'doctrine:implementer' && !/^merge:/.test(opts.label || ''));
+  assert.ok(otherWriters.length, 'swarm-roadmap: no populated build-only writer prompt was captured');
+  for (const { prompt, opts } of otherWriters) {
+    assert.deepEqual(workflowEffectProblems('implementer-commit-only', prompt), [], `swarm-roadmap ${opts.label}: ${prompt.slice(0, 100)}`);
+  }
+});
 
 test('every shipped workflow has a dry-run case', () => {
   const scripts = readdirSync(join(root, 'workflows')).filter((f) => f.endsWith('.js')).map((f) => f.slice(0, -3)).sort();
