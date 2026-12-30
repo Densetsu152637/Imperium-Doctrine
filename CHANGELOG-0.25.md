@@ -2,6 +2,22 @@
 
 Earlier releases appear in [CHANGELOG-0.24.md](CHANGELOG-0.24.md).
 
+### 0.25.2 (unreleased)
+
+#### Added
+
+- DCT-LANG-BLOOD adds a Blood language guide and verifies its examples in hosted Linux Docs CI.
+- dependency-updates (#273) Dependabot checks Actions weekly, and a daily workflow proposes verified Imperium-Tools and Ratio release updates in separate pull requests.
+
+#### Changed
+
+- WF-DCT/LIB constrains delegated workflow publication effects by checking which Git and CI actions delegated agents may take in each workflow, and validates prompt policies in Rule 16.
+
+#### Fixed
+
+- DCT-EVAL-GRADERS repairs eval grader regex syntax and adds deterministic checks for the six simulated Ratio routing answers.
+- queue-plain-lists (#271) The request queue now separates unbulleted improvements grouped under section headings and keeps error details with the request they explain.
+
 ### 0.25.1
 
 For users, in short: a message that lists several requests is now saved as one request per point, so none gets lost.
