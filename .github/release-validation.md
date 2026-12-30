@@ -26,6 +26,8 @@ Use the [release gates](../skills/operations/release.md#release) to record the r
 
 ## Release run identity
 
+The Docs job's Blood example step is part of both documentation and release-candidate validation. It verifies the pinned v0.0.27 Linux x86-64 archive digest before extracting it, checks the compiler version, then runs `blood check` and `blood test` for every fenced example in `skills/coding/languages/blood.md`. The step logs each case and requires a positive passing-test count. It runs only on hosted Ubuntu; no local compiler installation is part of this check.
+
 Use the [release evidence review](../skills/operations/release.md#release-evidence-review) for candidate artifacts, destination checks and approvals. For an existing release tag, record the tag object ID where applicable and the peeled commit SHA with the release-mode run. On a tag-only recheck, compare the original tag object and commit again. A different object at the same tag name requires investigation even when its peeled commit matches.
 
 If an applicable workflow produces sharded evidence that must be reviewed together, record each required category, conclusion, run ID and attempt. Require all those categories to have succeeded in the same run ID and attempt, on the selected commit. For example, Linux and Windows from attempt 2 of run 701 are coherent when both succeed. A Linux success from attempt 1 with a Windows success from attempt 2 leaves the combined evidence unverified. Hold release and obtain a complete successful attempt rather than filling gaps from mixed attempts.

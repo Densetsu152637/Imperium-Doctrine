@@ -74,6 +74,7 @@ Every guide has the same six sections, kept short and checkable (a guide may add
 | ArkTS (hosted check selection) | [typescript-javascript.md](typescript-javascript.md#affected-angular-and-arkts-checks) |
 | React (JSX, TSX) | [react.md](react.md), loaded with [typescript-javascript.md](typescript-javascript.md) |
 | Rust | [rust.md](rust.md) |
+| Blood | [blood.md](blood.md) |
 | Go | [go.md](go.md) |
 | C | [c.md](c.md) |
 | C++ | [cpp.md](cpp.md) |
