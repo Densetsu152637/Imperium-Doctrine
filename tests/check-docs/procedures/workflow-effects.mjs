@@ -12,6 +12,8 @@ const effectIds = (name, source) => workflowProblems(`workflows/${name}.js`, sou
   .filter(Boolean);
 const sourceOf = (name) => readFileSync(join(root, 'workflows', `${name}.js`), 'utf8');
 const removeAll = (source, text) => source.split(text).join('');
+const ratioSourceOf = (name) => readFileSync(join(root, 'orchestrations', name, 'main.ratio'), 'utf8')
+  .replace(/\/\/ doctrine:prompts:begin[\s\S]*?\/\/ doctrine:prompts:end/, '');
 
 const mutations = {
   'swarm-review': ['noPush', 'noRemoteMerge', 'noManualCi'],
@@ -27,17 +29,65 @@ const effectIdFor = {
   localBaseSync: 'local-base-sync', localWorkBranch: 'local-work-branch', protectedDestination: 'protected-destination',
   commitOnly: 'commit-only-push', assignedDraftPush: 'assigned-draft-push', draftPr: 'draft-pr-only',
   noOtherPush: 'other-branch-push', noProtectedPush: 'protected-branch-push', buildOnlyCommitOnly: 'build-only-commit-only',
+  boundDraftGate: 'bound-draft-gate', unboundCommitGate: 'unbound-commit-gate',
 }
+const ratioMutations = {
+  'implement-node': ['noRemoteMerge', 'noManualCi', 'commitOnly', 'assignedDraftPush', 'draftPr', 'noOtherPush', 'noProtectedPush', 'boundDraftGate', 'unboundCommitGate'],
+  research: ['noPush', 'noRemoteMerge', 'noManualCi'],
+  'review-changes': ['noPush', 'noRemoteMerge', 'noManualCi'],
+  'swarm-review': ['noPush', 'noRemoteMerge', 'noManualCi'],
+  'triage-ci': ['noPush', 'noRemoteMerge', 'noManualCi'],
+}
+const ratioMarkerFor = {
+  ...workflowEffectPolicy,
+  commitOnly: 'Commit-only: do not push any branch or open a pull request',
+  boundDraftGate: 'if maybe.is_some(a.baseSha) and not (a.commitOnly ?? false) {',
+  unboundCommitGate: 'if (a.commitOnly ?? false) and (a.noBuilds ?? false) {',
+}
+const ratioEffectProblems = (name, source) => (ratioMutations[name] || [])
+  .filter((field) => !source.toLowerCase().includes(ratioMarkerFor[field].toLowerCase()))
+  .map((field) => effectIdFor[field])
+const ratioCallsites = {
+  'implement-node': [
+    'if maybe.is_some(a.baseSha) and not (a.commitOnly ?? false) {',
+    'if (a.commitOnly ?? false) and (a.noBuilds ?? false) {',
+    'Critic gate, round {round}, for plan node {options.id}: review branch',
+  ],
+  research: [
+    'Write no files. {rules()}\\nLedger:',
+    'return none if coverage is adequate. {rules()}\\nLedger:',
+    'do not weigh or vote on them. {rules()}\\nAnswer:',
+  ],
+  'review-changes': [
+    'Give a corrected severity. {rules()}\\n{host.pretty(json.encode(list.map(reply.findings, finding_json)))}',
+    'Give a corrected severity. {rules()}\\n{host.pretty(json.encode(list.map(batch, candidate_json)))}',
+    'then decide real or not, with severity. {rules()}\\n{host.pretty(json.encode(list.map(disputed, disputed_json)))}',
+  ],
+  'swarm-review': [
+    'read-only). {s.rules} For EACH finding',
+    'Do not edit files or commit. Do not push any branch. Do not merge a pull request or push a merge to any remote branch. Do not manually rerun or trigger CI jobs. Two verifiers disagreed.',
+    'Write no files. Do not edit code or commit. Do not push any branch.',
+    '3. Write no files.\\nDo not edit code or commit. Do not push any branch.',
+  ],
+  'triage-ci': [
+    'Do not act on any route. {rules()}\\n{text.join(headings, "\\n\\n")}',
+    'Try to refute it: could a "flake" or "infra" failure really be a deterministic bug the change introduced, or a "real" failure be runner trouble? {rules()}\\n{excerpt(c)}',
+    'Do not act on any route. {rules()}\\n{details}',
+  ],
+}
+const ratioCallsiteProblems = (name, source) => (ratioCallsites[name] || [])
+  .filter((marker) => !source.includes(marker))
 
-const policyMode = (name, call) => {
+const policyMode = (name, call, scenario) => {
   if (name === 'swarm-roadmap') {
-    if (/^merge:/.test(call.opts.label || '') || call.prompt.includes(workflowEffectPolicy.localBaseSync)) return 'swarm-local'
-    if (call.prompt.includes(workflowEffectPolicy.commitOnly)) return 'implementer-commit-only'
+    if (/^merge:/.test(call.opts.label || '')) return 'swarm-local'
+    if (call.opts.agentType === 'doctrine:implementer') return 'implementer-commit-only'
     return 'readonly'
   }
-  if (name === 'implement-node') return call.opts.agentType === 'doctrine:implementer'
-    ? (call.prompt.includes(workflowEffectPolicy.commitOnly) ? 'implementer-commit-only' : 'implementer-publish')
-    : 'readonly'
+  if (name === 'implement-node') {
+    if (call.opts.agentType !== 'doctrine:implementer') return 'readonly'
+    return scenario.commitOnly || scenario.buildOnly ? 'implementer-commit-only' : 'implementer-publish'
+  }
   return 'readonly'
 }
 
@@ -58,13 +108,38 @@ export const registerWorkflowEffectTests = ({ test, dryRun, cases, nodes }) => {
     }
   });
 
+  test('handwritten Ratio adapter prompts retain separate effect restrictions outside generated blocks', () => {
+    for (const name of Object.keys(ratioMutations)) {
+      const source = ratioSourceOf(name)
+      assert.deepEqual(ratioEffectProblems(name, source), [], `${name}: manual Ratio policy`)
+      for (const field of ratioMutations[name]) {
+        const marker = ratioMarkerFor[field]
+        const changed = removeAll(source, marker)
+        assert.notEqual(changed, source, `${name}: Ratio negative fixture for ${field} did not alter the adapter`)
+        assert.ok(ratioEffectProblems(name, changed).includes(effectIdFor[field]), `${name}: Ratio policy drift was not reported for ${field}`)
+      }
+    }
+  });
+
+  test('handwritten Ratio policy is attached to each affected adapter call path', () => {
+    for (const [name, markers] of Object.entries(ratioCallsites)) {
+      const source = ratioSourceOf(name)
+      assert.deepEqual(ratioCallsiteProblems(name, source), [], `${name}: policy call sites`)
+      for (const marker of markers) {
+        const changed = removeAll(source, marker)
+        assert.notEqual(changed, source, `${name}: call-site negative fixture did not alter the adapter`)
+        assert.ok(ratioCallsiteProblems(name, changed).length, `${name}: removing a manual policy call site was not detected`)
+      }
+    }
+  });
+
   test('rendered prompts carry the restrictions in read-only, implementer, and local-join modes', async () => {
     const capture = async (name, args, respond) => {
       const counter = { agents: 0, calls: [] }
       await dryRun(name, args, counter, { respond })
       assert.ok(counter.calls.length, `${name}: scenario emitted no prompts`)
       for (const call of counter.calls) {
-        assert.deepEqual(promptEffectProblems(policyMode(name, call), call.prompt), [], `${name} ${call.opts.label}`)
+        assert.deepEqual(promptEffectProblems(policyMode(name, call, args), call.prompt), [], `${name} ${call.opts.label}`)
       }
       return counter.calls
     }
@@ -82,16 +157,29 @@ export const registerWorkflowEffectTests = ({ test, dryRun, cases, nodes }) => {
     }
     const reviewCalls = await capture('review-changes', { repo: 'F:/a', range: `${'a'.repeat(40)}...${'b'.repeat(40)}`, tier: 2 }, conflict)
     assert.ok(reviewCalls.some(({ opts }) => opts.label === 'arbiter'), 'conflict path did not capture the arbiter prompt')
+    const diffstatCalls = await capture('review-changes', {
+      repo: 'F:/a', range: `${'a'.repeat(40)}...${'b'.repeat(40)}`, tier: 2,
+      smallDiff: true, boundaryTouched: false, checksGreen: true,
+    }, (_prompt, opts) => opts.label === 'diffstat' ? { insertions: 100, deletions: 100 } : undefined)
+    assert.ok(diffstatCalls.some(({ opts }) => opts.label === 'diffstat'), 'non-self-check smallDiff path did not capture the stat reader prompt')
     await capture('research', cases.research[0])
     await capture('innovate', cases.innovate[0])
     await capture('triage-ci', cases['triage-ci'][0])
     const planCalls = await capture('swarm-roadmap', cases['swarm-roadmap'][0])
     assert.ok(planCalls.some(({ opts }) => opts.label === 'plan'), 'plan-without-nodes did not capture its reader prompt')
 
-    const normal = await capture('implement-node', cases['implement-node'][0])
-    assert.ok(normal.some(({ opts }) => opts.agentType === 'doctrine:implementer'))
-    await capture('implement-node', { ...cases['implement-node'][0], commitOnly: true })
-    await capture('implement-node', { ...cases['implement-node'][0], buildOnly: true })
+    const normal = await capture('implement-node', {
+      ...cases['implement-node'][0], repo: 'F:/a', repoKey: 'owner/repo', base: 'origin/main',
+      baseSha: 'a'.repeat(40), branch: 'feature/N', worktree: 'F:/work/N',
+    })
+    assert.ok(normal.some(({ opts }) => opts.agentType === 'doctrine:implementer'), 'ordinary authorized implementer path was not captured')
+    assert.ok(normal.some(({ opts }) => opts.agentType === 'doctrine:critic'), 'ordinary critic path was not captured')
+    const commitOnly = await capture('implement-node', { ...cases['implement-node'][0], commitOnly: true })
+    assert.ok(commitOnly.some(({ opts }) => opts.agentType === 'doctrine:implementer'), 'commit-only implementer path was not captured')
+    const buildOnly = await capture('implement-node', { ...cases['implement-node'][0], buildOnly: true })
+    assert.ok(buildOnly.some(({ opts }) => opts.agentType === 'doctrine:implementer'), 'build-only implementer path was not captured')
+    const commitNoBuilds = await capture('implement-node', { ...cases['implement-node'][0], commitOnly: true, noBuilds: true })
+    assert.ok(commitNoBuilds.some(({ opts, prompt }) => opts.agentType === 'doctrine:implementer' && prompt.includes('Commit-only: do not push any branch')), 'commit-only/no-builds PROMPTS.commit path was not captured')
 
     const trainCalls = await capture('swarm-roadmap', { nodes, writers: { default: 5 }, tier: 2 })
     assert.ok(trainCalls.some(({ opts }) => /^merge:/.test(opts.label || '')), 'train scenario did not capture a populated local-join prompt')

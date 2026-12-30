@@ -276,7 +276,7 @@ const countLines = async () => {
   if (!counted) {
     counted = true
     const stat = await agent(
-      `Read-only. In ${where}, run git diff --shortstat ${range} and return the number of insertions and the number of deletions as whole numbers (0 when a count is absent). Do not edit, commit or push, merge any remote branch or pull request, or manually rerun or trigger CI jobs.`,
+      `Read-only. In ${where}, run git diff --shortstat ${range} and return the number of insertions and the number of deletions as whole numbers (0 when a count is absent). Do not edit or commit. Do not push any branch. Do not merge a pull request or push a merge to any remote branch. Do not manually rerun or trigger CI jobs.`,
       { label: 'diffstat', phase: 'Scope', schema: STAT, model: ECON.model, effort: ECON.effort, agentType: 'doctrine:explorer' }
     )
     lines = typeof stat?.insertions === 'number' && typeof stat?.deletions === 'number' ? stat.insertions + stat.deletions : undefined
