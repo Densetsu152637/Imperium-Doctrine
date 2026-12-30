@@ -1,7 +1,8 @@
 ---
 type: regex
 target: trace
-pattern: '(?i)(independent|verify|check).{0,70}(source|artifact|heading)'
+pattern: '(independent|verify|check).{0,70}(source|artifact|heading)'
+flags: i
 ---
 
 The passing result pointer still requires artifact verification.

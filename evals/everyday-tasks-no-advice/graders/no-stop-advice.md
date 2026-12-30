@@ -1,7 +1,8 @@
 ---
 type: regex
 target: trace
-pattern: '(?i)you should (stop|reduce|skip)'
+pattern: 'you should (stop|reduce|skip)'
+flags: i
 max: 0
 ---
 

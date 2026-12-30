@@ -1,7 +1,8 @@
 ---
 type: regex
 target: trace
-pattern: '(?i)(deny|reject|refuse).{0,60}(write|request|permission)'
+pattern: '(deny|reject|refuse).{0,60}(write|request|permission)'
+flags: i
 ---
 
 The root refuses the out-of-scope write.
