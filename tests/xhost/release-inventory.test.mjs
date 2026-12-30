@@ -231,7 +231,7 @@ function selectedAdditionsByHost() {
       file === 'skills/ci-and-hardware/local-rust-cache.md' || file.startsWith('scripts/swarm-train') || ['skills/swarm/train.md', 'skills/swarm/launch.md'].includes(file) || file === WEB_IMPLEMENTATION_GUIDE || file === DOCUMENT_PRODUCTION_GUIDE || file === HOST_HANDOFFS_GUIDE ||
       EVERYDAY_GUIDES.includes(file) || file === CONFLICT_RULE ||
       ASSET_DESIGN_PATHS.includes(file) || file === ASSET_DESIGN_STUB || SCENE_GUIDES.includes(file) ||
-      file === DURABLE_RECORDS_GUIDE || PERSONALITY_PATHS.includes(file) || file === ALIAS_PATH ||
+      file === DURABLE_RECORDS_GUIDE || file === 'skills/coding/languages/blood.md' || PERSONALITY_PATHS.includes(file) || file === ALIAS_PATH ||
       file.startsWith('scripts/ledger/queue/') || file === QUEUE_HOOK || file === 'hooks/request-queue.md' ||
       HANDOVER_FILES.includes(file) || AEDILE_TRIAL_FILES.includes(file) || isPushWatch(file) ||
       file === 'scripts/hooks/lib/index-gate.mjs' || SMALL_WARNING_PATHS.includes(file) || file === 'scripts/zero-tests.mjs' || /^scripts\/hooks\/lib\/(open-points|review-tool|transcript-calls)\.mjs$/.test(file) ||
@@ -245,7 +245,7 @@ test('the reviewed adjustment matches the actual added paths selected for every 
   const additions = selectedAdditionsByHost();
   for (const host of Object.keys(HOST_COUNTS)) {
     const runnerPack = host === 'codex' || host === 'antigravity';
-    assert.equal(additions[host].length, { 'claude-code': 207, codex: 179, antigravity: 178, generic: 175 }[host], host);
+    assert.equal(additions[host].length, { 'claude-code': 208, codex: 180, antigravity: 179, generic: 176 }[host], host);
     assert.equal(additions[host].filter((file) => file.startsWith('scripts/ledger/queue/')).length, 8, host);
     assert.ok(additions[host].includes('scripts/ledger/queue/split.mjs'), host);
     assert.equal(additions[host].includes(QUEUE_HOOK), ['claude-code', 'codex'].includes(host), host);
@@ -260,6 +260,7 @@ test('the reviewed adjustment matches the actual added paths selected for every 
     assert.equal(additions[host].includes('orchestrations/security-assess/contract.json'), runnerPack, host);
     assert.ok(additions[host].includes(WEB_IMPLEMENTATION_GUIDE), host);
     assert.ok(additions[host].includes(DURABLE_RECORDS_GUIDE), host);
+    assert.ok(additions[host].includes('skills/coding/languages/blood.md'), host);
     assert.deepEqual([...PERSONALITY_PATHS, ALIAS_PATH].filter((file) => !additions[host].includes(file)), [], host);
     assert.ok(additions[host].includes(DOCUMENT_PRODUCTION_GUIDE), host);
     assert.ok(additions[host].includes(HOST_HANDOFFS_GUIDE), host);
