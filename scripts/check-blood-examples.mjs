@@ -7,19 +7,56 @@ import { fileURLToPath } from 'node:url';
 
 export const GUIDE = 'skills/coding/languages/blood.md';
 export const VERSION = '0.0.27';
+export const EXPECTED_EXAMPLES = 2;
+
+// The exact human formats are pinned upstream at compiler/ir/version.blood and
+// compiler/drive/test_run/receipt.blood in the v0.0.27 source revision.
 
 export function extractExamples(markdown) {
   return [...markdown.matchAll(/^```blood\s*\n([\s\S]*?)^```\s*$/gm)].map((match) => match[1]);
 }
 
-export function validateExamples(examples) {
+export function validateExamples(examples, expectedCount = EXPECTED_EXAMPLES) {
   assert.ok(examples.length > 0, `${GUIDE}: no Blood examples found`);
+  assert.equal(examples.length, expectedCount, `${GUIDE}: expected ${expectedCount} Blood examples, found ${examples.length}`);
   examples.forEach((source, index) => {
     assert.ok(source.trim(), `${GUIDE}: example ${index + 1} is empty`);
     assert.match(source, /\btest\s+"[^"\n]+"\s*\{/,
       `${GUIDE}: example ${index + 1} has no discoverable test`);
   });
   return examples;
+}
+
+export function validateVersionOutput(output) {
+  const versionLine = output.trim();
+  const match = /^blood ([^\s()]+) \(.+\)$/.exec(versionLine);
+  assert.ok(match, `unrecognized Blood --version output: ${versionLine}`);
+  assert.match(match[1], /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/,
+    `malformed Blood semantic version: ${match[1]}`);
+  assert.equal(match[1], VERSION, `expected Blood ${VERSION}, got ${match[1]}`);
+  return match[1];
+}
+
+export function parseTestSummary(output) {
+  const summaries = output.split(/\r?\n/).filter((line) => /(?:^|\s)listed=/.test(line));
+  assert.equal(summaries.length, 1, `expected one Blood test summary, found ${summaries.length}`);
+  const match = /^ok listed=(\d+) picked=(\d+) executed=(\d+) passed=(\d+) failed=(\d+) skipped=(\d+) refused=(\d+)(?: cached=(\d+))?$/.exec(summaries[0]);
+  assert.ok(match, `malformed Blood test summary: ${summaries[0]}`);
+  const [, listed, picked, executed, passed, failed, skipped, refused, cached = '0'] = match;
+  return Object.fromEntries(Object.entries({ listed, picked, executed, passed, failed, skipped, refused, cached })
+    .map(([key, value]) => [key, Number(value)]));
+}
+
+export function assertTestEvidence(summary, expectedTests) {
+  assert.equal(summary.listed, expectedTests, 'Blood did not discover the expected tests');
+  assert.equal(summary.picked, expectedTests, 'Blood did not select the expected tests');
+  assert.equal(summary.executed, expectedTests, 'Blood did not execute every expected test');
+  assert.equal(summary.passed, expectedTests, 'Blood did not report every expected test as passed');
+  assert.equal(summary.failed, 0, 'Blood reported failed tests');
+  assert.equal(summary.skipped, 0, 'Blood skipped tests');
+  assert.equal(summary.refused, 0, 'Blood refused tests');
+  assert.equal(summary.cached, 0, 'Blood reused cached results instead of executing tests');
+  return summary;
 }
 
 function run(command, args, cwd, label) {
@@ -32,20 +69,20 @@ function run(command, args, cwd, label) {
 
 export function checkExamples(examples, { compiler = process.env.BLOOD_BIN || 'blood', temp = tmpdir() } = {}) {
   validateExamples(examples);
-  const version = run(compiler, ['--version'], process.cwd(), 'Blood version').trim();
-  assert.match(version, new RegExp(`(?:^|\\s)v?${VERSION}(?:\\s|$)`), `expected Blood ${VERSION}, got ${version}`);
+  const version = validateVersionOutput(run(compiler, ['--version'], process.cwd(), 'Blood version'));
   const root = mkdtempSync(join(temp, 'doctrine-blood-'));
   try {
+    writeFileSync(join(root, 'workspace.blood'), `Workspace {\n    toolchain: "${version}"\n    members: [${examples.map((_, index) => `"example-${index + 1}"`).join(', ')}]\n}\n`);
     for (const [index, source] of examples.entries()) {
       const directory = join(root, `example-${index + 1}`);
       mkdirSync(directory);
-      writeFileSync(join(directory, 'package.blood'), 'Package {\n    name: "doctrine_example"\n}\n');
+      writeFileSync(join(directory, 'package.blood'), `Package {\n    name: "doctrine_example_${index + 1}"\n}\n`);
       writeFileSync(join(directory, 'example_tests.blood'), source);
       run(compiler, ['check'], directory, `example ${index + 1} check`);
       const tested = run(compiler, ['test', '--show-output'], directory, `example ${index + 1} test`);
-      const passed = [...tested.matchAll(/\b(\d+)\s+passed\b/gi)].reduce((sum, match) => sum + Number(match[1]), 0);
-      assert.ok(passed > 0, `example ${index + 1}: compiler reported no passing tests`);
-      process.stdout.write(`example ${index + 1}: ${passed} passing test(s)\n`);
+      const expectedTests = [...source.matchAll(/\btest\s+"[^"\n]+"\s*\{/g)].length;
+      const summary = assertTestEvidence(parseTestSummary(tested), expectedTests);
+      process.stdout.write(`example ${index + 1}: executed=${summary.executed} passed=${summary.passed} failed=${summary.failed}\n`);
     }
   } finally {
     rmSync(root, { recursive: true, force: true });

@@ -26,7 +26,7 @@ Use the [release gates](../skills/operations/release.md#release) to record the r
 
 ## Release run identity
 
-The Docs job's Blood example step is part of both documentation and release-candidate validation. It verifies the pinned v0.0.27 Linux x86-64 archive digest before extracting it, checks the compiler version, then runs `blood check` and `blood test` for every fenced example in `skills/coding/languages/blood.md`. The step logs each case and requires a positive passing-test count. It runs only on hosted Ubuntu; no local compiler installation is part of this check.
+The Docs job's Blood example step is part of both documentation and release-candidate validation. It verifies the pinned v0.0.27 Linux x86-64 archive digest before extracting it, checks the exact compiler version, then runs `blood check` and `blood test` for the exact two fenced examples in `skills/coding/languages/blood.md`. For each case it parses the pinned compiler's `listed`, `picked`, `executed`, `passed`, `failed`, `skipped` and `refused` summary fields, requires one real execution and pass per test, and rejects cached or skipped-only outcomes. It runs only on hosted Ubuntu; no local compiler installation is part of this check.
 
 Use the [release evidence review](../skills/operations/release.md#release-evidence-review) for candidate artifacts, destination checks and approvals. For an existing release tag, record the tag object ID where applicable and the peeled commit SHA with the release-mode run. On a tag-only recheck, compare the original tag object and commit again. A different object at the same tag name requires investigation even when its peeled commit matches.
 
