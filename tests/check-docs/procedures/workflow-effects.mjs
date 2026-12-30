@@ -127,16 +127,29 @@ const ratioCallsiteProblems = (name, source) => (ratioCallsites[name] || [])
   .filter((marker) => !source.includes(marker))
 
 const policyMode = (name, call, scenario) => {
+  const label = call.opts.label || ''
   if (name === 'swarm-roadmap') {
-    if (/^merge:/.test(call.opts.label || '')) return 'swarm-local'
-    if (call.opts.agentType === 'doctrine:implementer') return 'implementer-commit-only'
+    if (label.startsWith('merge:')) {
+      if (call.opts.agentType !== 'doctrine:implementer') throw new Error(`swarm-roadmap merge call has unexpected role: ${label}`)
+      return 'swarm-local'
+    }
+    if (label.startsWith('hand:') || label.startsWith('security:')) {
+      if (call.opts.agentType !== 'doctrine:implementer') throw new Error(`swarm-roadmap command call has unexpected role: ${label}`)
+      return 'swarm-command'
+    }
+    if (label.startsWith('implement:') && call.opts.phase === 'Implement') {
+      if (call.opts.agentType !== 'doctrine:implementer') throw new Error(`swarm-roadmap nested implement call has unexpected role: ${label}`)
+      return 'implementer-commit-only'
+    }
+    if (call.opts.agentType === 'doctrine:implementer') throw new Error(`swarm-roadmap implementer call has no effect policy: ${label}`)
     return 'readonly'
   }
   if (name === 'implement-node') {
     if (call.opts.agentType !== 'doctrine:implementer') return 'readonly'
     return scenario.commitOnly || scenario.buildOnly ? 'implementer-commit-only' : 'implementer-publish'
   }
-  return 'readonly'
+  if (['swarm-review', 'review-changes', 'research', 'innovate', 'triage-ci'].includes(name)) return 'readonly'
+  throw new Error(`workflow has no rendered prompt effect policy: ${name}`)
 }
 
 export const registerWorkflowEffectTests = ({ test, dryRun, cases, nodes }) => {
@@ -247,5 +260,22 @@ export const registerWorkflowEffectTests = ({ test, dryRun, cases, nodes }) => {
 
     const trainCalls = await capture('swarm-roadmap', { nodes, writers: { default: 5 }, tier: 2 })
     assert.ok(trainCalls.some(({ opts }) => /^merge:/.test(opts.label || '')), 'train scenario did not capture a populated local-join prompt')
+    const nestedImplementers = trainCalls.filter(({ opts }) => opts.label?.startsWith('implement:') && opts.phase === 'Implement')
+    assert.ok(nestedImplementers.length, 'train scenario did not capture nested build-only implementer prompts')
+    const handCalls = await capture('swarm-roadmap', { nodes, writers: { default: 5 }, tier: 2, builds: { maxWorktrees: 5 } },
+      (_prompt, opts) => opts.label?.startsWith('hand:') ? { ran: false, refusal: 'intentional hand prompt capture' } : undefined)
+    const localCommands = handCalls.filter(({ opts }) => /^(?:hand|security):/.test(opts.label || ''))
+    assert.ok(localCommands.some(({ opts }) => /^hand:/.test(opts.label || '')), 'explicit hand-out scenario did not capture the state-writer prompt')
+    assert.equal(policyMode('swarm-roadmap', { opts: { label: 'security:N1', phase: 'Review', agentType: 'doctrine:implementer' } }, {}), 'swarm-command', 'security state commands use the local-command policy')
+    for (const call of localCommands) {
+      assert.equal(call.opts.agentType, 'doctrine:implementer', `${call.opts.label} must use the state-writer role`)
+      for (const field of ['noPush', 'noRemoteMerge', 'noManualCi', 'commandNoCommit']) {
+        const marker = workflowEffectPolicy[field]
+        const changed = removeAll(call.prompt, marker)
+        assert.notEqual(changed, call.prompt, `${call.opts.label}: negative fixture for ${field} did not alter its prompt`)
+        assert.ok(promptEffectProblems('swarm-command', changed).some((problem) => problem.includes(marker)), `${call.opts.label}: command policy accepted missing ${field}`)
+      }
+    }
+    assert.ok(promptEffectProblems('unclassified', 'Do not push any branch.').length, 'unknown prompt modes must fail closed')
   });
 }

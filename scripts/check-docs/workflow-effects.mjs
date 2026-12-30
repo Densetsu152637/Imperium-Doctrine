@@ -1,6 +1,7 @@
 const NO_REMOTE_MERGE = 'Do not merge a pull request or push a merge to any remote branch.'
 const NO_MANUAL_CI = 'Do not manually rerun or trigger CI jobs.'
 const NO_PUSH = 'Do not push any branch.'
+const NO_COMMIT = 'no commit,'
 const COMMIT_ONLY = 'Commit-only: do not push any branch or open a pull request'
 const ASSIGNED_DRAFT_PUSH = 'push only your assigned feature branch'
 const DRAFT_PR = 'open a draft PR'
@@ -57,20 +58,24 @@ export const workflowEffectProblems = (name, source) => {
   }])
 }
 
+const PROMPT_POLICIES = Object.freeze({
+  readonly: [NO_PUSH, NO_REMOTE_MERGE, NO_MANUAL_CI],
+  'swarm-local': [NO_PUSH, NO_REMOTE_MERGE, NO_MANUAL_CI, LOCAL_BASE_SYNC, LOCAL_WORK_BRANCH, PROTECTED_DESTINATION],
+  'swarm-command': [NO_PUSH, NO_REMOTE_MERGE, NO_MANUAL_CI, NO_COMMIT],
+  'implementer-publish': [NO_REMOTE_MERGE, NO_MANUAL_CI, ASSIGNED_DRAFT_PUSH, DRAFT_PR, NO_OTHER_PUSH, NO_PROTECTED_PUSH],
+  'implementer-commit-only': [NO_REMOTE_MERGE, NO_MANUAL_CI, COMMIT_ONLY],
+})
+
 /** Check one rendered agent prompt in the same side-effect mode Rule 16 enforces in source. */
 export const promptEffectProblems = (mode, prompt) => {
-  const required = mode === 'swarm-local'
-    ? [NO_PUSH, NO_REMOTE_MERGE, NO_MANUAL_CI, LOCAL_BASE_SYNC, LOCAL_WORK_BRANCH, PROTECTED_DESTINATION]
-    : mode === 'implementer-publish'
-      ? [NO_REMOTE_MERGE, NO_MANUAL_CI, ASSIGNED_DRAFT_PUSH, DRAFT_PR, NO_OTHER_PUSH, NO_PROTECTED_PUSH]
-      : mode === 'implementer-commit-only'
-        ? [NO_REMOTE_MERGE, NO_MANUAL_CI, COMMIT_ONLY]
-        : [NO_PUSH, NO_REMOTE_MERGE, NO_MANUAL_CI]
+  if (!Object.hasOwn(PROMPT_POLICIES, mode)) return [`rendered prompt has unknown effect policy mode: ${mode}`]
+  const required = PROMPT_POLICIES[mode]
   return required.flatMap((marker) => contains(prompt, marker) ? [] : [`rendered prompt is missing: ${marker}`])
 }
 
 export const workflowEffectPolicy = Object.freeze({
   noPush: NO_PUSH,
+  commandNoCommit: NO_COMMIT,
   noRemoteMerge: NO_REMOTE_MERGE,
   noManualCi: NO_MANUAL_CI,
   commitOnly: COMMIT_ONLY,

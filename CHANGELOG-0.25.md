@@ -11,7 +11,7 @@ Earlier releases appear in [CHANGELOG-0.24.md](CHANGELOG-0.24.md).
 
 #### Changed
 
-- WF-DCT/LIB constrains delegated workflow publication effects by checking which Git and CI actions delegated agents may take in each workflow, and validates prompt policies in Rule 16.
+- WF-DCT/LIB checks which Git and CI actions delegated agents may take in each workflow and keeps Rule 16 prompt-policy checks aligned.
 
 #### Fixed
 

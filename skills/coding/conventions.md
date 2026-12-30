@@ -19,7 +19,7 @@ DOD = data-oriented design
 | TypeScript / JavaScript | FP by default: pure functions, immutable data, injected dependencies, [language-specific failure contracts](languages/typescript-javascript.md#failure-contracts), and modules/components for structure, with classes only for framework or API requirements, typed boundary errors, or resource lifecycles |
 | Python                  | Procedural/functional core; classes for domain state and behavior; idiomatic iteration                    |
 | Rust                    | FP where possible on a DOD, ownership-first base; `Result`/`Option` combinators and `?`, iterator chains, immutable bindings, side effects at the edges; structs/enums/traits for data |
-| Blood                   | Value-oriented systems programming; compile-time ownership and explicit capability effects |
+| Blood                   | Value-oriented systems programming with compile-time ownership and explicit capability effects |
 | Go                      | Procedural composition; small interfaces, explicit errors and concurrency ownership                       |
 | Kotlin / Swift          | OOP + functional/value-oriented design; idiomatic framework conventions                                   |
 | F# / OCaml / Scala      | FP-first; algebraic modeling and explicit effects; idiomatic interop                                      |
