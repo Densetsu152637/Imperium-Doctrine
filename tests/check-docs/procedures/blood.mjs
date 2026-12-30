@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  assertTestEvidence, checkExamples, extractExamples, parseTestSummary, validateExamples, validateVersionOutput,
+  assertTestEvidence, checkExamples, exampleWorkspaceFiles, extractExamples, parseTestSummary, validateExamples,
+  validateVersionOutput,
 } from '../../../scripts/check-blood-examples.mjs';
 
 const sample = 'namespace demo\npub fn greet(name: str) -> str { "hello, ${name}" }\ntest "greets" { assert greet("blood") == "hello, blood" }\n';
+const secondSample = 'namespace count\ntest "ready" { assert true }\n';
 
 test('extracts each Blood fence and validates a discoverable test', () => {
   const examples = extractExamples(`text\n\`\`\`blood\n${sample}\`\`\`\n\n\`\`\`blood\n${sample}\`\`\`\n`);
@@ -13,6 +15,18 @@ test('extracts each Blood fence and validates a discoverable test', () => {
 
 test('rejects an empty example inventory', () => {
   assert.throws(() => validateExamples([]), /no Blood examples/);
+});
+
+test('gives every example its own one-member workspace with the pinned toolchain', () => {
+  const first = exampleWorkspaceFiles(1, sample);
+  const second = exampleWorkspaceFiles(2, secondSample);
+  assert.deepEqual([...first.keys()], ['workspace.blood', 'package.blood', 'src/example_tests.blood']);
+  assert.equal(first.get('workspace.blood'), 'Workspace {\n    toolchain: "0.0.27"\n    members: ["."]\n}\n');
+  assert.equal(first.get('workspace.blood'), second.get('workspace.blood'));
+  assert.equal(first.get('package.blood'), 'Package {\n    name: "doctrine_example_1"\n    src: "src"\n}\n');
+  assert.equal(second.get('package.blood'), 'Package {\n    name: "doctrine_example_2"\n    src: "src"\n}\n');
+  assert.equal(first.get('src/example_tests.blood'), sample);
+  assert.equal(second.get('src/example_tests.blood'), secondSample);
 });
 
 test('rejects a missing or malformed second example fence', () => {
@@ -46,5 +60,5 @@ test('parses the pinned CLI summary and requires every example test to execute a
 });
 
 test('surfaces compiler process startup failures instead of passing the example', () => {
-  assert.throws(() => checkExamples([sample], { compiler: 'missing-blood-compiler-for-test' }), /Blood version failed/);
+  assert.throws(() => checkExamples([sample, secondSample], { compiler: 'missing-blood-compiler-for-test' }), /Blood version failed/);
 });

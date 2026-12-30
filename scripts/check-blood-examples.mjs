@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -59,6 +59,16 @@ export function assertTestEvidence(summary, expectedTests) {
   return summary;
 }
 
+export function exampleWorkspaceFiles(index, source) {
+  const name = `doctrine_example_${index}`;
+  // Matches v0.0.27's https://github.com/anomalyco/blood/tree/635fdfc3b31d20361847ba01d5da6d3fd8193937/tools/binsec layout.
+  return new Map([
+    ['workspace.blood', `Workspace {\n    toolchain: "${VERSION}"\n    members: ["."]\n}\n`],
+    ['package.blood', `Package {\n    name: "${name}"\n    src: "src"\n}\n`],
+    ['src/example_tests.blood', source],
+  ]);
+}
+
 function run(command, args, cwd, label) {
   const result = spawnSync(command, args, { cwd, encoding: 'utf8', timeout: 60_000, shell: false });
   const output = `${result.stdout || ''}${result.stderr || ''}`;
@@ -69,15 +79,17 @@ function run(command, args, cwd, label) {
 
 export function checkExamples(examples, { compiler = process.env.BLOOD_BIN || 'blood', temp = tmpdir() } = {}) {
   validateExamples(examples);
-  const version = validateVersionOutput(run(compiler, ['--version'], process.cwd(), 'Blood version'));
+  validateVersionOutput(run(compiler, ['--version'], process.cwd(), 'Blood version'));
   const root = mkdtempSync(join(temp, 'doctrine-blood-'));
   try {
-    writeFileSync(join(root, 'workspace.blood'), `Workspace {\n    toolchain: "${version}"\n    members: [${examples.map((_, index) => `"example-${index + 1}"`).join(', ')}]\n}\n`);
     for (const [index, source] of examples.entries()) {
       const directory = join(root, `example-${index + 1}`);
-      mkdirSync(directory);
-      writeFileSync(join(directory, 'package.blood'), `Package {\n    name: "doctrine_example_${index + 1}"\n}\n`);
-      writeFileSync(join(directory, 'example_tests.blood'), source);
+      const files = exampleWorkspaceFiles(index + 1, source);
+      for (const [relative, content] of files) {
+        const path = join(directory, relative);
+        mkdirSync(dirname(path), { recursive: true });
+        writeFileSync(path, content);
+      }
       run(compiler, ['check'], directory, `example ${index + 1} check`);
       const tested = run(compiler, ['test', '--show-output'], directory, `example ${index + 1} test`);
       const expectedTests = [...source.matchAll(/\btest\s+"[^"\n]+"\s*\{/g)].length;
