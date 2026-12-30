@@ -1,8 +1,8 @@
 {
   "schema": "imperium-tools-lock/1",
   "repository": "Densetsu152637/Imperium-Tools",
-  "version": "0.5.0",
-  "commit": "bbf13b9ef68ceb33f0ee98ce81f0eff051eafa6b",
+  "version": "0.5.1",
+  "commit": "62785f667a1e4ab78ea6ab6137896c13c8f43f8d",
   "files": {
     "scripts/changelog-assemble.mjs": {
       "source": "plugins/imperium-tools/tools/changelog-assemble.mjs",
@@ -374,7 +374,7 @@
     },
     "scripts/plan/version.mjs": {
       "source": "plugins/imperium-tools/tools/plan/version.mjs",
-      "sha256": "7cdf2f529a4e3fb999161e3c0d0edb2d9e0e23497cc3403bc67df8482b64e081"
+      "sha256": "25f548b3f03fe9e9a13330edae40db8bdf48654d00a48a43f8b8454580503c56"
     },
     "scripts/plan/view/client/app.mjs": {
       "source": "plugins/imperium-tools/tools/plan/view/client/app.mjs",
