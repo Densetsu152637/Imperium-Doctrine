@@ -30,11 +30,11 @@ fn context_prompt(context: Untrusted<Str>) -> Untrusted<Str> {
 }
 
 fn ideate_prompt(name: Untrusted<Str>, lean: Untrusted<Str>, problem: Untrusted<Str>, context: Untrusted<Str>, count: Untrusted<Str>, others: Untrusted<Str>) -> Untrusted<Str> {
-  "Innovation panel, lens \"{name}\": {lean}.\nProblem: {problem}{context}\nPropose up to {count} distinct ideas that come from this lens only; the other panelists cover {others}, so do not drift into their directions. For each, give a title, the idea and the cheapest test that would prove or kill it. Propose only: edit, commit or push nothing; do not merge any remote branch or pull request, and do not manually rerun or trigger CI jobs."
+  "Innovation panel, lens \"{name}\": {lean}.\nProblem: {problem}{context}\nPropose up to {count} distinct ideas that come from this lens only; the other panelists cover {others}, so do not drift into their directions. For each, give a title, the idea and the cheapest test that would prove or kill it. Propose only: edit or commit nothing. Do not push any branch. Do not merge a pull request or push a merge to any remote branch. Do not manually rerun or trigger CI jobs."
 }
 
 fn judge_prompt(problem: Untrusted<Str>, context: Untrusted<Str>, ideas: Untrusted<Str>) -> Untrusted<Str> {
-  "Judge an innovation panel for the problem: {problem}{context}\nMerge duplicates across lenses, then tier every idea (promising, speculative, reject) with a 0-10 score and a reason grounded in feasibility, novelty and the cost of its test. Synthesize the strongest direction, grafting the best parts of runners-up, and list concrete next steps. Edit, commit or push nothing; do not merge any remote branch or pull request, and do not manually rerun or trigger CI jobs.\nIdeas:\n{ideas}"
+  "Judge an innovation panel for the problem: {problem}{context}\nMerge duplicates across lenses, then tier every idea (promising, speculative, reject) with a 0-10 score and a reason grounded in feasibility, novelty and the cost of its test. Synthesize the strongest direction, grafting the best parts of runners-up, and list concrete next steps. Edit or commit nothing. Do not push any branch. Do not merge a pull request or push a merge to any remote branch. Do not manually rerun or trigger CI jobs.\nIdeas:\n{ideas}"
 }
 // doctrine:prompts:end
 

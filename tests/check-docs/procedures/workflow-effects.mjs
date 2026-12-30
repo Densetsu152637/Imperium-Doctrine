@@ -1,36 +1,99 @@
-const noPush = /(?:do not|never)\b[^.!?;]{0,100}\bpush\b|push nothing|no push\b/i
-const noRemoteMerge = /(?:do not|never) merge (?:any )?remote (?:branches?|pull requests?)/i
-const noManualCi = /(?:do not|never) manually rerun or trigger CI jobs/i
-const assignedDraftPush = /push only your assigned feature branch[\s\S]*open a draft PR/i
-const localJoin = /Local joins may merge only the assigned work branches into this workflow's unprotected local train branch/i
-const protectedRefusal = /stop(?: and report)? if the destination is protected or protection is unclear/i
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promptEffectProblems, workflowEffectPolicy } from '../../../scripts/check-docs/workflow-effects.mjs';
+import { workflowProblems } from '../../../scripts/check-docs/workflow-scripts.mjs';
 
-/** Check a rendered workflow message against its side-effect mode. */
-export const workflowEffectProblems = (mode, prompt) => {
-  const problems = []
-  if (!noRemoteMerge.test(prompt)) problems.push('does not prohibit remote branch or pull-request merges')
-  if (!noManualCi.test(prompt)) problems.push('does not prohibit manual CI reruns and triggers')
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
+const agents = new Set(readdirSync(join(root, 'agents')).filter((file) => file.endsWith('.md')).map((file) => file.slice(0, -3)));
+const effectIds = (name, source) => workflowProblems(`workflows/${name}.js`, source, agents)
+  .map(([, message]) => /^\[workflow-effect/.test(message) ? message.match(/^\[workflow-effect\/([^\]]+)\]/)?.[1] : null)
+  .filter(Boolean);
+const sourceOf = (name) => readFileSync(join(root, 'workflows', `${name}.js`), 'utf8');
+const removeAll = (source, text) => source.split(text).join('');
 
-  if (mode === 'implementer-publish') {
-    if (!assignedDraftPush.test(prompt)) problems.push('does not restrict publication to the assigned feature branch and draft PR')
-    if (!/never push (?:the )?default or integration branch/i.test(prompt)) problems.push('does not deny pushes to protected/default integration refs')
-  } else if (!noPush.test(prompt)) {
-    problems.push('does not prohibit pushing')
-  }
-
-  if (mode === 'swarm-local-join') {
-    if (!localJoin.test(prompt)) problems.push('does not limit local merges to the unprotected train branch')
-    if (!protectedRefusal.test(prompt)) problems.push('does not refuse protected or unclear merge destinations')
-  }
-  return problems
+const mutations = {
+  'swarm-review': ['noPush', 'noRemoteMerge', 'noManualCi'],
+  'review-changes': ['noPush', 'noRemoteMerge', 'noManualCi'],
+  research: ['noPush', 'noRemoteMerge', 'noManualCi'],
+  innovate: ['noPush', 'noRemoteMerge', 'noManualCi'],
+  'triage-ci': ['noPush', 'noRemoteMerge', 'noManualCi'],
+  'swarm-roadmap': ['noPush', 'noRemoteMerge', 'noManualCi', 'localBaseSync', 'localWorkBranch', 'protectedDestination'],
+  'implement-node': ['noRemoteMerge', 'noManualCi', 'commitOnly', 'assignedDraftPush', 'draftPr', 'noOtherPush', 'noProtectedPush', 'buildOnlyCommitOnly'],
+}
+const effectIdFor = {
+  noPush: 'no-push', noRemoteMerge: 'remote-merge', noManualCi: 'manual-ci',
+  localBaseSync: 'local-base-sync', localWorkBranch: 'local-work-branch', protectedDestination: 'protected-destination',
+  commitOnly: 'commit-only-push', assignedDraftPush: 'assigned-draft-push', draftPr: 'draft-pr-only',
+  noOtherPush: 'other-branch-push', noProtectedPush: 'protected-branch-push', buildOnlyCommitOnly: 'build-only-commit-only',
 }
 
-/** Negative controls prove that a broad or missing prohibition is rejected. */
-export const WORKFLOW_EFFECT_NEGATIVE_FIXTURES = [
-  { mode: 'readonly', prompt: 'Read only. Do not push; merge the remote pull request after reviewing it.' },
-  { mode: 'readonly', prompt: 'Read only. Do not push or merge remote branches. Rerun the CI job to confirm the fix.' },
-  { mode: 'readonly', prompt: 'Read only. Do not merge remote branches or rerun CI jobs. Push the result to origin.' },
-  { mode: 'implementer-commit-only', prompt: 'Commit only, then push the assigned branch and open a draft PR. Never merge remote branches or manually rerun or trigger CI jobs.' },
-  { mode: 'implementer-publish', prompt: 'Push your feature branch and open a draft PR. Never merge remote branches or manually rerun or trigger CI jobs.' },
-  { mode: 'swarm-local-join', prompt: 'Never push, merge remote branches, or manually rerun or trigger CI jobs. Merge into main if convenient.' },
-]
+const policyMode = (name, call) => {
+  if (name === 'swarm-roadmap') {
+    if (/^merge:/.test(call.opts.label || '') || call.prompt.includes(workflowEffectPolicy.localBaseSync)) return 'swarm-local'
+    if (call.prompt.includes(workflowEffectPolicy.commitOnly)) return 'implementer-commit-only'
+    return 'readonly'
+  }
+  if (name === 'implement-node') return call.opts.agentType === 'doctrine:implementer'
+    ? (call.prompt.includes(workflowEffectPolicy.commitOnly) ? 'implementer-commit-only' : 'implementer-publish')
+    : 'readonly'
+  return 'readonly'
+}
+
+export const registerWorkflowEffectTests = ({ test, dryRun, cases, nodes }) => {
+  test('Rule 16 checks source restrictions and rejects one-at-a-time policy removals', () => {
+    for (const name of Object.keys(mutations)) {
+      const source = sourceOf(name)
+      assert.deepEqual(effectIds(name, source), [], `${name}: source policy`)
+      for (const field of mutations[name]) {
+        const marker = workflowEffectPolicy[field]
+        const changed = field === 'buildOnlyCommitOnly'
+          ? source.replace('const COMMIT_ONLY = BUILD_ONLY || a.commitOnly', 'const COMMIT_ONLY = a.commitOnly')
+          : removeAll(source, marker)
+        assert.notEqual(changed, source, `${name}: negative fixture for ${field} did not alter its source`)
+        const expectedId = effectIdFor[field]
+        assert.ok(effectIds(name, changed).includes(expectedId), `${name}: Rule 16 did not report the missing ${field} restriction`)
+      }
+    }
+  });
+
+  test('rendered prompts carry the restrictions in read-only, implementer, and local-join modes', async () => {
+    const capture = async (name, args, respond) => {
+      const counter = { agents: 0, calls: [] }
+      await dryRun(name, args, counter, { respond })
+      assert.ok(counter.calls.length, `${name}: scenario emitted no prompts`)
+      for (const call of counter.calls) {
+        assert.deepEqual(promptEffectProblems(policyMode(name, call), call.prompt), [], `${name} ${call.opts.label}`)
+      }
+      return counter.calls
+    }
+
+    await capture('swarm-review', { ...cases['swarm-review'][0], tier: 1 })
+    await capture('swarm-review', cases['swarm-review'][1])
+    await capture('review-changes', { repo: 'F:/a', range: `${'a'.repeat(40)}...${'b'.repeat(40)}`, tier: 1 })
+    let disputed = false
+    const conflict = (_prompt, opts) => {
+      if (opts.label?.startsWith('verify-') && !disputed) {
+        disputed = true
+        return { verdicts: [0, 1].map((i) => ({ id: `id${i}`, real: false, severity: 'medium', reason: 'conflicting check' })) }
+      }
+      return undefined
+    }
+    const reviewCalls = await capture('review-changes', { repo: 'F:/a', range: `${'a'.repeat(40)}...${'b'.repeat(40)}`, tier: 2 }, conflict)
+    assert.ok(reviewCalls.some(({ opts }) => opts.label === 'arbiter'), 'conflict path did not capture the arbiter prompt')
+    await capture('research', cases.research[0])
+    await capture('innovate', cases.innovate[0])
+    await capture('triage-ci', cases['triage-ci'][0])
+    const planCalls = await capture('swarm-roadmap', cases['swarm-roadmap'][0])
+    assert.ok(planCalls.some(({ opts }) => opts.label === 'plan'), 'plan-without-nodes did not capture its reader prompt')
+
+    const normal = await capture('implement-node', cases['implement-node'][0])
+    assert.ok(normal.some(({ opts }) => opts.agentType === 'doctrine:implementer'))
+    await capture('implement-node', { ...cases['implement-node'][0], commitOnly: true })
+    await capture('implement-node', { ...cases['implement-node'][0], buildOnly: true })
+
+    const trainCalls = await capture('swarm-roadmap', { nodes, writers: { default: 5 }, tier: 2 })
+    assert.ok(trainCalls.some(({ opts }) => /^merge:/.test(opts.label || '')), 'train scenario did not capture a populated local-join prompt')
+  });
+}

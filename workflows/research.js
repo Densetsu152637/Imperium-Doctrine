@@ -78,7 +78,7 @@ const ALL_MODALITIES = a.modalities || [
 ]
 const MODALITIES = a.modalities ? ALL_MODALITIES : ALL_MODALITIES.slice(0, TIER <= 1 ? 2 : 5)
 const ctx = a.context ? `\nContext: ${a.context}` : ''
-const RULES = 'Follow the Doctrine research skill: prefer primary sources, record dates and versions, separate evidence from inference. Do not edit code, commit or push; do not merge any remote branch or pull request, and do not manually rerun or trigger CI jobs.'
+const RULES = 'Follow the Doctrine research skill: prefer primary sources, record dates and versions, separate evidence from inference. Do not edit code or commit. Do not push any branch. Do not merge a pull request or push a merge to any remote branch. Do not manually rerun or trigger CI jobs.'
 const BLIND = a.blindCritic === true
 const RECORD = a.record === true
 // Blind-first (DCT-ORIGWF/13): the first critic is told it sees no answer yet. Empty when the flag is unset, so the default prompt is unchanged.

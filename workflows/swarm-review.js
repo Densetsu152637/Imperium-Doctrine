@@ -72,7 +72,7 @@ const unplaced = placed.filter((p) => !fits(p)).map((p) => `${p.id}: repo "${p.r
 const TIER = input.tier || 2
 const BUDGET = input.budget || 6000
 const known = (input.known || []).length ? ` Known in-flight defects (mark "known", do not report as new): ${input.known.join('; ')}.` : ''
-const RULES = `Read-only: do not edit files, commit or push; do not merge any remote branch or pull request, and do not manually rerun or trigger CI jobs.${input.noBuilds === false ? ' Builds, tests and local-model runs take a hardware lock lease (CPU, RAM, disk; GPU and VRAM for local models), queue on refusal and never bypass it.' : ' Do not run builds or test suites (the machine may be CPU-bound); read, grep and reason.'} Every finding needs path:line, a decisive excerpt or reasoning, the real impact and the smallest fix. No style nitpicks.${known}${input.rules ? ` ${input.rules}` : ''}`
+const RULES = `Read-only: do not edit files or commit. Do not push any branch. Do not merge a pull request or push a merge to any remote branch. Do not manually rerun or trigger CI jobs.${input.noBuilds === false ? ' Builds, tests and local-model runs take a hardware lock lease (CPU, RAM, disk; GPU and VRAM for local models), queue on refusal and never bypass it.' : ' Do not run builds or test suites (the machine may be CPU-bound); read, grep and reason.'} Every finding needs path:line, a decisive excerpt or reasoning, the real impact and the smallest fix. No style nitpicks.${known}${input.rules ? ` ${input.rules}` : ''}`
 
 const SEV = ['critical', 'high', 'medium', 'low']
 const FINDING = {

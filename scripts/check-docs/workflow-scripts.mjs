@@ -4,10 +4,12 @@
 // or clock and random calls, which break resume); plugin.json `workflows` must list exactly these scripts.
 // DCT-ORIGWF/1 adds: every agent() call passes `model` (or spreads a same-file helper that returns one); the header
 // comment declares `class` and `nesting`; a stage prompt names no root-only skill; a fix stage (label `fix...`) or a
-// gate stage (label `gate...`) carries a task ID in one of the two usage-report forms.
+// gate stage (label `gate...`) carries a task ID in one of the two usage-report forms. Rule 16 also applies the
+// workflow effect policy checks from `workflow-effects.mjs` without executing workflow code.
 import { Script } from 'node:vm';
 import { CONFIG } from './config.mjs';
 import { LINK_RE, body, stripFencedCode } from './markdown.mjs';
+import { workflowEffectProblems } from './workflow-effects.mjs';
 
 const COMMAND_FILE = /^commands\/([a-z0-9-]+)\.md$/;
 const COMMAND_INVOCATION = /(?:^|[\s`"'([{>])(?:\*{1,3}|_{1,3})?\/doctrine:([a-z0-9]+(?:-[a-z0-9]+)*)(?=$|[^\w/-]|_{1,3}(?![\w/-]))/g;
@@ -286,6 +288,7 @@ export function workflowProblems(file, src, agents) {
   } catch (e) {
     add(1, `does not compile as a workflow body: ${e.message}`);
   }
+  for (const problem of workflowEffectProblems(stem, src)) add(problem.line, `[workflow-effect/${problem.id}] ${problem.message}`);
   return out;
 }
 

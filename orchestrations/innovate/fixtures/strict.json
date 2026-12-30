@@ -110,10 +110,10 @@
   },
   {
    "when": {
-    "path": "call:Ideate|ideate:cross-domain analogy|doctrine:innovator|-|standard|8c6b481555b29ac2|e735f4db3976"
+    "path": "call:Ideate|ideate:cross-domain analogy|doctrine:innovator|-|standard|b2885d1f0c1dc309|e735f4db3976"
    },
    "ok": true,
-   "text": "PARITY:Ideate|ideate:cross-domain analogy|doctrine:innovator|-|standard|8c6b481555b29ac2|e735f4db3976"
+   "text": "PARITY:Ideate|ideate:cross-domain analogy|doctrine:innovator|-|standard|b2885d1f0c1dc309|e735f4db3976"
   },
   {
    "when": {
@@ -124,10 +124,10 @@
   },
   {
    "when": {
-    "path": "call:Ideate|ideate:first principles|doctrine:innovator|-|standard|4004027aee900c13|e735f4db3976"
+    "path": "call:Ideate|ideate:first principles|doctrine:innovator|-|standard|43f5f202aa8e1dc6|e735f4db3976"
    },
    "ok": true,
-   "text": "PARITY:Ideate|ideate:first principles|doctrine:innovator|-|standard|4004027aee900c13|e735f4db3976"
+   "text": "PARITY:Ideate|ideate:first principles|doctrine:innovator|-|standard|43f5f202aa8e1dc6|e735f4db3976"
   },
   {
    "when": {
@@ -138,10 +138,10 @@
   },
   {
    "when": {
-    "path": "call:Judge|judge|doctrine:critic|-|standard|8c51b3ffbddeef6a|15416067da0f"
+    "path": "call:Judge|judge|doctrine:critic|-|standard|963380c02717bbf4|15416067da0f"
    },
    "ok": true,
-   "text": "PARITY:Judge|judge|doctrine:critic|-|standard|8c51b3ffbddeef6a|15416067da0f"
+   "text": "PARITY:Judge|judge|doctrine:critic|-|standard|963380c02717bbf4|15416067da0f"
   },
   {
    "when": {
@@ -159,10 +159,10 @@
   },
   {
    "when": {
-    "path": "call:Ideate|ideate:cross-domain analogy|doctrine:innovator|-|standard|c4cf42a6912bc6c1|e735f4db3976"
+    "path": "call:Ideate|ideate:cross-domain analogy|doctrine:innovator|-|standard|3b608fde93a3fb96|e735f4db3976"
    },
    "ok": true,
-   "text": "PARITY:Ideate|ideate:cross-domain analogy|doctrine:innovator|-|standard|c4cf42a6912bc6c1|e735f4db3976"
+   "text": "PARITY:Ideate|ideate:cross-domain analogy|doctrine:innovator|-|standard|3b608fde93a3fb96|e735f4db3976"
   },
   {
    "when": {
@@ -173,10 +173,10 @@
   },
   {
    "when": {
-    "path": "call:Ideate|ideate:failure-mode first|doctrine:innovator|-|standard|37ce7014ac1bf7d0|e735f4db3976"
+    "path": "call:Ideate|ideate:failure-mode first|doctrine:innovator|-|standard|4ae6ada4b7499ec9|e735f4db3976"
    },
    "ok": true,
-   "text": "PARITY:Ideate|ideate:failure-mode first|doctrine:innovator|-|standard|37ce7014ac1bf7d0|e735f4db3976"
+   "text": "PARITY:Ideate|ideate:failure-mode first|doctrine:innovator|-|standard|4ae6ada4b7499ec9|e735f4db3976"
   },
   {
    "when": {
@@ -187,10 +187,10 @@
   },
   {
    "when": {
-    "path": "call:Ideate|ideate:first principles|doctrine:innovator|-|standard|ce1f19dc94057413|e735f4db3976"
+    "path": "call:Ideate|ideate:first principles|doctrine:innovator|-|standard|f5f808157a41f40f|e735f4db3976"
    },
    "ok": true,
-   "text": "PARITY:Ideate|ideate:first principles|doctrine:innovator|-|standard|ce1f19dc94057413|e735f4db3976"
+   "text": "PARITY:Ideate|ideate:first principles|doctrine:innovator|-|standard|f5f808157a41f40f|e735f4db3976"
   },
   {
    "when": {
@@ -201,10 +201,10 @@
   },
   {
    "when": {
-    "path": "call:Ideate|ideate:inversion|doctrine:innovator|-|standard|fc3c6a7c724b2337|e735f4db3976"
+    "path": "call:Ideate|ideate:inversion|doctrine:innovator|-|standard|42ebcb8e845facc8|e735f4db3976"
    },
    "ok": true,
-   "text": "PARITY:Ideate|ideate:inversion|doctrine:innovator|-|standard|fc3c6a7c724b2337|e735f4db3976"
+   "text": "PARITY:Ideate|ideate:inversion|doctrine:innovator|-|standard|42ebcb8e845facc8|e735f4db3976"
   },
   {
    "when": {
@@ -215,10 +215,10 @@
   },
   {
    "when": {
-    "path": "call:Ideate|ideate:minimal viable|doctrine:innovator|-|standard|80b8a26d9baaa7a8|e735f4db3976"
+    "path": "call:Ideate|ideate:minimal viable|doctrine:innovator|-|standard|2deab25be1e087f0|e735f4db3976"
    },
    "ok": true,
-   "text": "PARITY:Ideate|ideate:minimal viable|doctrine:innovator|-|standard|80b8a26d9baaa7a8|e735f4db3976"
+   "text": "PARITY:Ideate|ideate:minimal viable|doctrine:innovator|-|standard|2deab25be1e087f0|e735f4db3976"
   },
   {
    "when": {
@@ -229,10 +229,10 @@
   },
   {
    "when": {
-    "path": "call:Judge|judge|doctrine:critic|-|standard|5c418057daed12f2|15416067da0f"
+    "path": "call:Judge|judge|doctrine:critic|-|standard|23b40a5a8d97dfee|15416067da0f"
    },
    "ok": true,
-   "text": "PARITY:Judge|judge|doctrine:critic|-|standard|5c418057daed12f2|15416067da0f"
+   "text": "PARITY:Judge|judge|doctrine:critic|-|standard|23b40a5a8d97dfee|15416067da0f"
   },
   {
    "when": {
@@ -250,10 +250,10 @@
   },
   {
    "when": {
-    "path": "call:Ideate|ideate:cross-domain analogy|doctrine:innovator|-|standard|efb46f09bcbe3dd2|e735f4db3976"
+    "path": "call:Ideate|ideate:cross-domain analogy|doctrine:innovator|-|standard|2fd888ca983ab77d|e735f4db3976"
    },
    "ok": true,
-   "text": "PARITY:Ideate|ideate:cross-domain analogy|doctrine:innovator|-|standard|efb46f09bcbe3dd2|e735f4db3976"
+   "text": "PARITY:Ideate|ideate:cross-domain analogy|doctrine:innovator|-|standard|2fd888ca983ab77d|e735f4db3976"
   },
   {
    "when": {
@@ -264,10 +264,10 @@
   },
   {
    "when": {
-    "path": "call:Ideate|ideate:failure-mode first|doctrine:innovator|-|standard|c967fb07db9e8b81|e735f4db3976"
+    "path": "call:Ideate|ideate:failure-mode first|doctrine:innovator|-|standard|478c5f700bdf9591|e735f4db3976"
    },
    "ok": true,
-   "text": "PARITY:Ideate|ideate:failure-mode first|doctrine:innovator|-|standard|c967fb07db9e8b81|e735f4db3976"
+   "text": "PARITY:Ideate|ideate:failure-mode first|doctrine:innovator|-|standard|478c5f700bdf9591|e735f4db3976"
   },
   {
    "when": {
@@ -278,10 +278,10 @@
   },
   {
    "when": {
-    "path": "call:Ideate|ideate:first principles|doctrine:innovator|-|standard|0461ca8de90699de|e735f4db3976"
+    "path": "call:Ideate|ideate:first principles|doctrine:innovator|-|standard|b700512ecf786f3e|e735f4db3976"
    },
    "ok": true,
-   "text": "PARITY:Ideate|ideate:first principles|doctrine:innovator|-|standard|0461ca8de90699de|e735f4db3976"
+   "text": "PARITY:Ideate|ideate:first principles|doctrine:innovator|-|standard|b700512ecf786f3e|e735f4db3976"
   },
   {
    "when": {
@@ -292,10 +292,10 @@
   },
   {
    "when": {
-    "path": "call:Ideate|ideate:inversion|doctrine:innovator|-|standard|ca4ea732388db45b|e735f4db3976"
+    "path": "call:Ideate|ideate:inversion|doctrine:innovator|-|standard|675daca4646b84b4|e735f4db3976"
    },
    "ok": true,
-   "text": "PARITY:Ideate|ideate:inversion|doctrine:innovator|-|standard|ca4ea732388db45b|e735f4db3976"
+   "text": "PARITY:Ideate|ideate:inversion|doctrine:innovator|-|standard|675daca4646b84b4|e735f4db3976"
   },
   {
    "when": {
@@ -306,10 +306,10 @@
   },
   {
    "when": {
-    "path": "call:Ideate|ideate:minimal viable|doctrine:innovator|-|standard|ccc5172dc12d3f58|e735f4db3976"
+    "path": "call:Ideate|ideate:minimal viable|doctrine:innovator|-|standard|a8c435cede84c1af|e735f4db3976"
    },
    "ok": true,
-   "text": "PARITY:Ideate|ideate:minimal viable|doctrine:innovator|-|standard|ccc5172dc12d3f58|e735f4db3976"
+   "text": "PARITY:Ideate|ideate:minimal viable|doctrine:innovator|-|standard|a8c435cede84c1af|e735f4db3976"
   },
   {
    "when": {
@@ -320,10 +320,10 @@
   },
   {
    "when": {
-    "path": "call:Ideate|ideate:user and operator|doctrine:innovator|-|standard|ade4fd048d970667|e735f4db3976"
+    "path": "call:Ideate|ideate:user and operator|doctrine:innovator|-|standard|443b1dd56dce8f08|e735f4db3976"
    },
    "ok": true,
-   "text": "PARITY:Ideate|ideate:user and operator|doctrine:innovator|-|standard|ade4fd048d970667|e735f4db3976"
+   "text": "PARITY:Ideate|ideate:user and operator|doctrine:innovator|-|standard|443b1dd56dce8f08|e735f4db3976"
   },
   {
    "when": {
@@ -334,29 +334,29 @@
   },
   {
    "when": {
-    "path": "call:Judge|judge|doctrine:critic|-|standard|2e7a4ddc9aa924da|15416067da0f"
+    "path": "call:Judge|judge|doctrine:critic|-|standard|b8f8ea7ac2404dc2|15416067da0f"
    },
    "ok": true,
-   "text": "PARITY:Judge|judge|doctrine:critic|-|standard|2e7a4ddc9aa924da|15416067da0f"
+   "text": "PARITY:Judge|judge|doctrine:critic|-|standard|b8f8ea7ac2404dc2|15416067da0f"
   }
  ],
  "tiers": {
   "1": {
    "calls": [
     {
-     "id": "Ideate|ideate:cross-domain analogy|doctrine:innovator|-|standard|8c6b481555b29ac2|e735f4db3976",
+     "id": "Ideate|ideate:cross-domain analogy|doctrine:innovator|-|standard|b2885d1f0c1dc309|e735f4db3976",
      "label": "ideate:cross-domain analogy",
      "barrier": 1,
      "branch": 1
     },
     {
-     "id": "Ideate|ideate:first principles|doctrine:innovator|-|standard|4004027aee900c13|e735f4db3976",
+     "id": "Ideate|ideate:first principles|doctrine:innovator|-|standard|43f5f202aa8e1dc6|e735f4db3976",
      "label": "ideate:first principles",
      "barrier": 1,
      "branch": 0
     },
     {
-     "id": "Judge|judge|doctrine:critic|-|standard|8c51b3ffbddeef6a|15416067da0f",
+     "id": "Judge|judge|doctrine:critic|-|standard|963380c02717bbf4|15416067da0f",
      "label": "judge",
      "barrier": null,
      "branch": null
@@ -399,37 +399,37 @@
   "2": {
    "calls": [
     {
-     "id": "Ideate|ideate:cross-domain analogy|doctrine:innovator|-|standard|c4cf42a6912bc6c1|e735f4db3976",
+     "id": "Ideate|ideate:cross-domain analogy|doctrine:innovator|-|standard|3b608fde93a3fb96|e735f4db3976",
      "label": "ideate:cross-domain analogy",
      "barrier": 1,
      "branch": 1
     },
     {
-     "id": "Ideate|ideate:failure-mode first|doctrine:innovator|-|standard|37ce7014ac1bf7d0|e735f4db3976",
+     "id": "Ideate|ideate:failure-mode first|doctrine:innovator|-|standard|4ae6ada4b7499ec9|e735f4db3976",
      "label": "ideate:failure-mode first",
      "barrier": 1,
      "branch": 4
     },
     {
-     "id": "Ideate|ideate:first principles|doctrine:innovator|-|standard|ce1f19dc94057413|e735f4db3976",
+     "id": "Ideate|ideate:first principles|doctrine:innovator|-|standard|f5f808157a41f40f|e735f4db3976",
      "label": "ideate:first principles",
      "barrier": 1,
      "branch": 0
     },
     {
-     "id": "Ideate|ideate:inversion|doctrine:innovator|-|standard|fc3c6a7c724b2337|e735f4db3976",
+     "id": "Ideate|ideate:inversion|doctrine:innovator|-|standard|42ebcb8e845facc8|e735f4db3976",
      "label": "ideate:inversion",
      "barrier": 1,
      "branch": 2
     },
     {
-     "id": "Ideate|ideate:minimal viable|doctrine:innovator|-|standard|80b8a26d9baaa7a8|e735f4db3976",
+     "id": "Ideate|ideate:minimal viable|doctrine:innovator|-|standard|2deab25be1e087f0|e735f4db3976",
      "label": "ideate:minimal viable",
      "barrier": 1,
      "branch": 3
     },
     {
-     "id": "Judge|judge|doctrine:critic|-|standard|5c418057daed12f2|15416067da0f",
+     "id": "Judge|judge|doctrine:critic|-|standard|23b40a5a8d97dfee|15416067da0f",
      "label": "judge",
      "barrier": null,
      "branch": null
@@ -475,43 +475,43 @@
   "3": {
    "calls": [
     {
-     "id": "Ideate|ideate:cross-domain analogy|doctrine:innovator|-|standard|efb46f09bcbe3dd2|e735f4db3976",
+     "id": "Ideate|ideate:cross-domain analogy|doctrine:innovator|-|standard|2fd888ca983ab77d|e735f4db3976",
      "label": "ideate:cross-domain analogy",
      "barrier": 1,
      "branch": 1
     },
     {
-     "id": "Ideate|ideate:failure-mode first|doctrine:innovator|-|standard|c967fb07db9e8b81|e735f4db3976",
+     "id": "Ideate|ideate:failure-mode first|doctrine:innovator|-|standard|478c5f700bdf9591|e735f4db3976",
      "label": "ideate:failure-mode first",
      "barrier": 1,
      "branch": 4
     },
     {
-     "id": "Ideate|ideate:first principles|doctrine:innovator|-|standard|0461ca8de90699de|e735f4db3976",
+     "id": "Ideate|ideate:first principles|doctrine:innovator|-|standard|b700512ecf786f3e|e735f4db3976",
      "label": "ideate:first principles",
      "barrier": 1,
      "branch": 0
     },
     {
-     "id": "Ideate|ideate:inversion|doctrine:innovator|-|standard|ca4ea732388db45b|e735f4db3976",
+     "id": "Ideate|ideate:inversion|doctrine:innovator|-|standard|675daca4646b84b4|e735f4db3976",
      "label": "ideate:inversion",
      "barrier": 1,
      "branch": 2
     },
     {
-     "id": "Ideate|ideate:minimal viable|doctrine:innovator|-|standard|ccc5172dc12d3f58|e735f4db3976",
+     "id": "Ideate|ideate:minimal viable|doctrine:innovator|-|standard|a8c435cede84c1af|e735f4db3976",
      "label": "ideate:minimal viable",
      "barrier": 1,
      "branch": 3
     },
     {
-     "id": "Ideate|ideate:user and operator|doctrine:innovator|-|standard|ade4fd048d970667|e735f4db3976",
+     "id": "Ideate|ideate:user and operator|doctrine:innovator|-|standard|443b1dd56dce8f08|e735f4db3976",
      "label": "ideate:user and operator",
      "barrier": 1,
      "branch": 5
     },
     {
-     "id": "Judge|judge|doctrine:critic|-|standard|2e7a4ddc9aa924da|15416067da0f",
+     "id": "Judge|judge|doctrine:critic|-|standard|b8f8ea7ac2404dc2|15416067da0f",
      "label": "judge",
      "barrier": null,
      "branch": null
