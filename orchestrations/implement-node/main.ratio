@@ -101,15 +101,15 @@ fn writer_quick_checks() -> Str {
 fn writer_rules(no_builds: Bool) -> Str {
   let quick = writer_quick_checks()
   if no_builds {
-    "Follow the Doctrine implementer profile inside the assigned isolated worktree. Commit locally at working milestones. Do not push, open a pull request, mark a pull request ready, merge or run local builds or test suites. {quick} Report acceptance evidence and any checks left for CI."
+    "Follow the Doctrine implementer profile inside the assigned isolated worktree. Commit locally at working milestones. Commit-only. Do not push any branch. Do not open a pull request, whatever your profile says; root publishes. Do not merge a pull request or push a merge to any remote branch. Do not manually rerun or trigger CI jobs. Do not mark a pull request ready or run local builds or test suites. {quick} Report acceptance evidence and any checks left for CI."
   } else {
-    "Follow the Doctrine implementer profile inside the assigned isolated worktree. Commit locally at working milestones. Do not push, open a pull request, mark a pull request ready, merge or run local builds, test suites or compiling linters unless a CI-first checks exception applies (skill ci-and-hardware). {quick} Report acceptance evidence and any checks left for CI."
+    "Follow the Doctrine implementer profile inside the assigned isolated worktree. Commit locally at working milestones. Commit-only. Do not push any branch. Do not open a pull request, whatever your profile says; root publishes. Do not merge a pull request or push a merge to any remote branch. Do not manually rerun or trigger CI jobs. Do not mark a pull request ready or run local builds, test suites or compiling linters unless a CI-first checks exception applies (skill ci-and-hardware). {quick} Report acceptance evidence and any checks left for CI."
   }
 }
 
 // doctrine:prompts:begin
 fn commit_prompt(id: Untrusted<Str>, repository: Untrusted<Str>, scope: Untrusted<Str>, binding: Untrusted<Str>, brief: Untrusted<Str>, criteria: Untrusted<Str>, checks: Untrusted<Str>) -> Untrusted<Str> {
-  "Implement plan node {id}.\n{repository}{scope}{binding}\nBrief:\n{brief}\nAcceptance checks:\n{criteria}\nFollow your Doctrine implementer profile. Commit at each working milestone. Commit only: do not push and do not open a pull request, whatever your profile says; root publishes. Every node PR, on a release train or based on main, adds exactly one file, changelog.d/<node-id-slug>.md (skills/operations/release.md#changelog-fragments), and does not edit CHANGELOG-<x.y>.md. Never push the default or integration branch, force, delete or push tags, mark the PR ready, merge, or push to another branch: root owns the critic gate, readiness, Auto-fix, CI fix rounds and the merge. Before each push, or before handing back a commit you may not push, run the repository's quick checks (format, docs, changelog, golden files, single-file lint: the cheap CI job's commands that need no build, seconds; a linter that compiles, such as clippy, is not one) and report them. The machine is CPU-bound: run no builds or test suites; CI judges them. Any independently authorized local Rust check must use the installed scripts/local-rust-cache.mjs gate (doctrine:ci-and-hardware, Local Rust CI cache), including nested Cargo. Leave unsupported routes unverified. Pull request text and commit messages go on standard input (git commit -F -, --body-file -) or in a file named after the repository, pull request (the branch until a number exists) and task, never a common name: parallel leaves share a temp folder. After every pull request create or edit, read the body back (gh pr view --json title,body), check that it describes this pull request, and report a mismatch.{checks}\nReturn the absolute worktree path, the branch, the head commit SHA, an empty PR URL, a short summary and each acceptance check with pass true or false."
+  "Implement plan node {id}.\n{repository}{scope}{binding}\nBrief:\n{brief}\nAcceptance checks:\n{criteria}\nFollow your Doctrine implementer profile. Commit at each working milestone. Commit-only: do not push any branch or open a pull request, whatever your profile says; root publishes. Do not merge a pull request or push a merge to any remote branch. Do not manually rerun or trigger CI jobs. Every node PR, on a release train or based on main, adds exactly one file, changelog.d/<node-id-slug>.md (skills/operations/release.md#changelog-fragments), and does not edit CHANGELOG-<x.y>.md. Never push the default or integration branch, force, delete or push tags, mark the PR ready, or push to another branch: root owns the critic gate, readiness, Auto-fix, CI fix rounds and the merge. Before each push, or before handing back a commit you may not push, run the repository's quick checks (format, docs, changelog, golden files, single-file lint: the cheap CI job's commands that need no build, seconds; a linter that compiles, such as clippy, is not one) and report them. The machine is CPU-bound: run no builds or test suites; CI judges them. Any independently authorized local Rust check must use the installed scripts/local-rust-cache.mjs gate (doctrine:ci-and-hardware, Local Rust CI cache), including nested Cargo. Leave unsupported routes unverified. Pull request text and commit messages go on standard input (git commit -F -, --body-file -) or in a file named after the repository, pull request (the branch until a number exists) and task, never a common name: parallel leaves share a temp folder. After every pull request create or edit, read the body back (gh pr view --json title,body), check that it describes this pull request, and report a mismatch.{checks}\nReturn the absolute worktree path, the branch, the head commit SHA, an empty PR URL, a short summary and each acceptance check with pass true or false."
 }
 // doctrine:prompts:end
 
@@ -149,7 +149,7 @@ fn implement(options: Settings, adapter: Host) -> Head? {
   let rules = if maybe.is_some(a.baseSha) and not (a.commitOnly ?? false) {
     let quick = writer_quick_checks()
     let builds = if a.noBuilds ?? false { "Run no local builds or test suites." } else { "Do not run local builds or test suites for routine validation." }
-    "Follow the Doctrine implementer profile in the assigned isolated worktree. Commit at working milestones, push only the assigned branch and open its draft PR against {options.base}. Do not force-push, mark ready or merge. {builds} {quick} Report the PR URL and hosted validation or unrun checks."
+    "Follow the Doctrine implementer profile in the assigned isolated worktree. Commit at working milestones, push only your assigned feature branch and open a draft PR against {options.base}. Never push any other branch. Never push the default or integration branch. Do not merge a pull request or push a merge to any remote branch. Do not manually rerun or trigger CI jobs. Do not force-push or mark the PR ready. {builds} {quick} Report the PR URL and hosted validation or unrun checks."
   } else { writer_rules(a.noBuilds ?? false) }
   let checks = if list.is_empty(a.checks ?? []) { "" } else { "\nCI judges: {text.join(a.checks ?? [], "; ")}." }
   let brief = "Implement plan node {options.id}.\n{repository}{scope}{binding}\nBrief:\n{a.brief ?? ""}\nAcceptance checks:\n{options.criteria}\n{rules}{cache}{approved_plan}{checks}\nReturn the absolute worktree path, branch, head commit SHA, summary and each acceptance check with pass true or false. Report any owed validation commands and an available receipt."
@@ -161,7 +161,7 @@ fn review(options: Settings, adapter: Host, head: Head, round: Int, profile: Str
   let receipt_review = if (options.args.noBuilds ?? false) or not list.is_empty(head.needsProof ?? []) { "" } else {
     "\nWhere merge evidence applies, independently check the affected list and that each new check was seen failing. Run the installed scripts/local-proof.mjs verify <receipt> --head {head.commit}, using --expect rust and --approved-plan <approved file> for Rust or --expect non-rust for independently verified non-Rust. The writer reported {head.receipt ?? "no receipt"}. Root verifies receipts before closing evidence."
   }
-  let brief = "Critic gate, round {round}, for plan node {options.id}: review branch {head.branch} (head {head.commit}) against {options.base} in {head.worktree} (read-only: do not edit, commit, push or merge; no builds). Judge it against the brief and acceptance checks and find defects that could change acceptance: correctness, security, tests that do not test the claim, docs alignment, paradigm. No style nitpicks; every finding needs path:line, evidence and the smallest fix. Prefix ids with R{round}-. Give every finding one text field class: the defect class name, then how you searched for it, then the other instances or 'none found', separated by ' | '.\nBrief:\n{options.args.brief ?? ""}\nAcceptance checks:\n{options.criteria}{receipt_review}{earlier}"
+  let brief = "Critic gate, round {round}, for plan node {options.id}: review branch {head.branch} (head {head.commit}) against {options.base} in {head.worktree} (read-only: do not edit or commit. Do not push any branch. Do not merge a pull request or push a merge to any remote branch. Do not manually rerun or trigger CI jobs; no builds). Judge it against the brief and acceptance checks and find defects that could change acceptance: correctness, security, tests that do not test the claim, docs alignment, paradigm. No style nitpicks; every finding needs path:line, evidence and the smallest fix. Prefix ids with R{round}-. Give every finding one text field class: the defect class name, then how you searched for it, then the other instances or 'none found', separated by ' | '.\nBrief:\n{options.args.brief ?? ""}\nAcceptance checks:\n{options.criteria}{receipt_review}{earlier}"
   adapter.review({run: "implement-node", phase: "Review", label: "critic:{options.id}:r{round}", profile, tier: basic}, brief)
 }
 
@@ -885,6 +885,12 @@ test "a stale receipt and owed commands still reach root when the critic fails" 
       assert(text.contains(brief, "scripts/local-rust-cache.mjs gate"))
       assert(not text.contains(brief, "--approved-plan"))
       assert(text.contains(brief, "Run no local builds or test suites."))
+      assert(text.contains(brief, "push only your assigned feature branch"))
+      assert(text.contains(brief, "open a draft PR against"))
+      assert(text.contains(brief, "Never push any other branch."))
+      assert(text.contains(brief, "Never push the default or integration branch."))
+      assert(text.contains(brief, "Do not merge a pull request or push a merge to any remote branch."))
+      assert(text.contains(brief, "Do not manually rerun or trigger CI jobs."))
       assert(text.contains(brief, writer_quick_checks()))
       {worktree: "/w/a", branch: "node/a", commit: head, pr, summary: "", acceptance: [{check: "ok", pass: true}],
         receipt: "/proof/stale.json", needsProof: ["run test"]}
@@ -1249,7 +1255,12 @@ test "all commit-only node tiers match the script's calls and root handoff decis
 test "an ordinary unbound Ratio writer cannot publish a draft" {
   let result = execute({brief: "Local change", branch: "node/example", noBuilds: true}, {
     write_head: |options, brief| {
-      assert(text.contains(brief, "Do not push, open a pull request, mark a pull request ready, merge"))
+      assert(text.contains(brief, "Commit-only. Do not push any branch."))
+      assert(text.contains(brief, "Do not push any branch."))
+      assert(text.contains(brief, "Do not merge a pull request or push a merge to any remote branch."))
+      assert(text.contains(brief, "Do not manually rerun or trigger CI jobs."))
+      assert(not text.contains(brief, "push only your assigned feature branch"))
+      assert(not text.contains(brief, "open a draft PR against"))
       assert(text.contains(brief, "scripts/local-rust-cache.mjs gate"))
       none
     },

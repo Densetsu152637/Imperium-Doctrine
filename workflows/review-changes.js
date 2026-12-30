@@ -173,7 +173,7 @@ if (input.pr !== undefined) {
 }
 const TIER = input.tier || 2
 const BATCH = input.batch || 12
-const RULES = 'Read-only: do not edit files, commit, push or merge. Do not run builds or full test suites; read the diff and the code around it. Check evidence quality and validation support. Verify demonstrated failure for each new check and report missing proof. Every finding needs path:line, evidence, impact and the smallest fix. No style nitpicks.'
+const RULES = 'Read-only: do not edit files or commit. Do not push any branch. Do not merge a pull request or push a merge to any remote branch. Do not manually rerun or trigger CI jobs. Do not run builds or full test suites; read the diff and the code around it. Check evidence quality and validation support. Verify demonstrated failure for each new check and report missing proof. Every finding needs path:line, evidence, impact and the smallest fix. No style nitpicks.'
 const SEV = ['critical', 'high', 'medium', 'low']
 
 const ANALYZER_EVIDENCE = {
@@ -276,7 +276,7 @@ const countLines = async () => {
   if (!counted) {
     counted = true
     const stat = await agent(
-      `Read-only. In ${where}, run git diff --shortstat ${range} and return the number of insertions and the number of deletions as whole numbers (0 when a count is absent). Do not edit, commit or push.`,
+      `Read-only. In ${where}, run git diff --shortstat ${range} and return the number of insertions and the number of deletions as whole numbers (0 when a count is absent). Do not edit or commit. Do not push any branch. Do not merge a pull request or push a merge to any remote branch. Do not manually rerun or trigger CI jobs.`,
       { label: 'diffstat', phase: 'Scope', schema: STAT, model: ECON.model, effort: ECON.effort, agentType: 'doctrine:explorer' }
     )
     lines = typeof stat?.insertions === 'number' && typeof stat?.deletions === 'number' ? stat.insertions + stat.deletions : undefined
@@ -338,7 +338,7 @@ if (TIER <= 1) {
   if (reviewed.error) return incompleteReview(reviewed)
   phase('Verify')
   const v = one.findings.length ? await agent(
-    `Independent verifier for the critic gate on ${reviewed.range} in ${where} (read-only). ${reviewContext(reviewed)} For EACH finding, open the code and try to REFUTE it; default real=false when the evidence does not hold. Give a corrected severity.
+    `Independent verifier for the critic gate on ${reviewed.range} in ${where} (read-only). ${reviewContext(reviewed)} For EACH finding, open the code and try to REFUTE it; default real=false when the evidence does not hold. Give a corrected severity. ${RULES}
 ${JSON.stringify(one.findings, null, 1)}`,
     { label: 'verify', phase: 'Verify', schema: replySchema(VERDICTS, 'Votes'), model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:critic' }
   ) : null
@@ -391,6 +391,7 @@ const batches = []
 for (let i = 0; i < all.length; i += BATCH) batches.push(all.slice(i, i + BATCH))
 const lens = (b, l) => agent(
   `Independent verifier (${l} lens) for the critic gate on ${reviewed.range} in ${where} (read-only). ${reviewContext(reviewed)} For EACH finding, open the code and try to REFUTE it: is it real, reachable and in this diff's responsibility? Default real=false when the evidence does not hold. Give a corrected severity.
+${RULES}
 ${JSON.stringify(b, null, 1)}`,
   { label: `verify-${l.split(' ')[0]}`, phase: 'Verify', schema: replySchema(VERDICTS, 'Votes'), model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:critic' }
 )
@@ -427,7 +428,7 @@ const judged = await pipeline(batches, async (b) => {
   }
   if (disputed.length) {
     const arb = await agent(
-      `Arbiter for disputed critic-gate findings on ${reviewed.range} in ${where} (read-only). ${reviewContext(reviewed)} Two verifiers disagreed; read the code and both reasons, then decide real or not, with severity.
+      `Arbiter for disputed critic-gate findings on ${reviewed.range} in ${where} (read-only). ${reviewContext(reviewed)} Two verifiers disagreed; read the code and both reasons, then decide real or not, with severity. ${RULES}
 ${JSON.stringify(disputed, null, 1)}`,
       { label: 'arbiter', phase: 'Verify', schema: replySchema(VERDICTS, 'Votes'), model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:critic' }
     )

@@ -34,7 +34,7 @@ type Host = {
 }
 
 fn rules() -> Str {
-  "Follow the Doctrine research skill: prefer primary sources, record dates and versions, separate evidence from inference. Do not edit code, commit or push."
+  "Follow the Doctrine research skill: prefer primary sources, record dates and versions, separate evidence from inference. Do not edit code or commit. Do not push any branch. Do not merge a pull request or push a merge to any remote branch. Do not manually rerun or trigger CI jobs."
 }
 
 fn settings(a: Args) -> Settings {
@@ -95,7 +95,7 @@ fn ledger_json(ledger: [Entry]) -> Json {
 fn synthesize(s: Settings, adapter: Host, ledger: [Entry], note: Str) -> Summary? {
   workflow.phase("research", "Synthesize")
   let detail = host.pretty(ledger_json(ledger))
-  let brief = "Synthesize the research on \"{s.question}\"{s.context_line}\nBuild a cited answer: each claim with its source URLs and strength, an overall confidence, and the gaps that remain{note}. Distinguish evidence from inference. Write no files.\nLedger:\n{detail}"
+  let brief = "Synthesize the research on \"{s.question}\"{s.context_line}\nBuild a cited answer: each claim with its source URLs and strength, an overall confidence, and the gaps that remain{note}. Distinguish evidence from inference. Write no files. {rules()}\nLedger:\n{detail}"
   adapter.summarize(opts("Synthesize", "synthesize", "researcher", standard), brief)
 }
 
@@ -122,7 +122,7 @@ fn assess(s: Settings, adapter: Host, ledger: [Entry], failed: [Str], round: Int
   let detail = host.pretty(ledger_json(ledger))
   let failed_note = if list.is_empty(failed) { "" } else { " (failed: {text.join(failed, "; ")})" }
   let blind_note = if s.blind { "\nYou see only the question and the evidence ledger: no answer has been written yet. Assess the evidence before anything else." } else { "" }
-  let brief = "Completeness critic (round {round}) for research on \"{s.question}\"{s.context_line}\nModalities run: {text.join(s.modalities, "; ")}{failed_note}. Sources read: {list.len(ledger)}.{blind_note}\nList what is missing: an unrun search angle, a claim with a single weak source, a contradiction left unresolved, an obvious source not read. Give one concrete search for each gap; return none if coverage is adequate.\nLedger:\n{detail}"
+  let brief = "Completeness critic (round {round}) for research on \"{s.question}\"{s.context_line}\nModalities run: {text.join(s.modalities, "; ")}{failed_note}. Sources read: {list.len(ledger)}.{blind_note}\nList what is missing: an unrun search angle, a claim with a single weak source, a contradiction left unresolved, an obvious source not read. Give one concrete search for each gap; return none if coverage is adequate. {rules()}\nLedger:\n{detail}"
   adapter.check(opts("Check", "completeness:{round}", "critic", standard), brief)
 }
 
@@ -137,7 +137,7 @@ fn draft_gaps(s: Settings, adapter: Host, answer: Summary?, ledger: [Entry]) -> 
     } else { json.encode(result) }
     let draft = host.pretty(ordered)
     let evidence = host.pretty(ledger_json(ledger))
-    let brief = "Draft critic for research on \"{s.question}\"{s.context_line}\nThe evidence ledger was assessed before this answer was read. Compare the answer with the ledger: list each place where its answer, confidence or claims go beyond or disagree with the ledger. Return none if there are none. Keep each disagreement as stated; do not weigh or vote on them.\nAnswer:\n{draft}\nLedger:\n{evidence}"
+    let brief = "Draft critic for research on \"{s.question}\"{s.context_line}\nThe evidence ledger was assessed before this answer was read. Compare the answer with the ledger: list each place where its answer, confidence or claims go beyond or disagree with the ledger. Return none if there are none. Keep each disagreement as stated; do not weigh or vote on them. {rules()}\nAnswer:\n{draft}\nLedger:\n{evidence}"
     if let notes = adapter.draft(opts("Check", "draft-critic", "critic", standard), brief) {
       return list.map(notes.disagreements, |gap| "draft critic disagreement: {gap}")
     }

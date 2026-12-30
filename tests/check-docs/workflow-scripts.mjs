@@ -10,6 +10,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { contentOf } from '../../scripts/swarm-train/plan-review.mjs';
 import { agentCalls, parseLiteral, phaseUses, workflowProblems } from '../../scripts/check-docs/workflow-scripts.mjs';
+import { registerWorkflowEffectTests } from './procedures/workflow-effects.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const AGENTS = new Set(['critic', 'implementer']);
@@ -247,6 +248,8 @@ const CASES = {
   'salvage-leaf': [{ worktree: 'F:/w', task: 'node/x', preserveDir: 'F:/p', resultFile: 'F:/w/result.md', goals: ['g'], acceptance: ['a'], expectedHead: 'h', leafStopped: true }],
   'security-assess': [{ mode: 'review', repo: 'F:/a' }, { mode: 'vet-tooling', components: ['h', 'm'].map((n) => ({ name: n, path: `F:/c/${n}`, kind: 'hook' })) }],
 };
+
+registerWorkflowEffectTests({ test, dryRun, cases: CASES, nodes: NODES });
 
 test('every shipped workflow has a dry-run case', () => {
   const scripts = readdirSync(join(root, 'workflows')).filter((f) => f.endsWith('.js')).map((f) => f.slice(0, -3)).sort();
