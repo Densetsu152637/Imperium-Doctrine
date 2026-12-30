@@ -30,9 +30,12 @@ const effectIdFor = {
   commitOnly: 'commit-only-push', assignedDraftPush: 'assigned-draft-push', draftPr: 'draft-pr-only',
   noOtherPush: 'other-branch-push', noProtectedPush: 'protected-branch-push', buildOnlyCommitOnly: 'build-only-commit-only',
   boundDraftGate: 'bound-draft-gate', unboundCommitGate: 'unbound-commit-gate',
+  boundRemoteMerge: 'bound-remote-merge', unboundRemoteMerge: 'unbound-remote-merge',
+  boundManualCi: 'bound-manual-ci', unboundManualCi: 'unbound-manual-ci', boundRulesInterpolation: 'bound-rules-interpolation',
+  unboundNoPush: 'unbound-no-push',
 }
 const ratioMutations = {
-  'implement-node': ['noRemoteMerge', 'noManualCi', 'commitOnly', 'assignedDraftPush', 'draftPr', 'noOtherPush', 'noProtectedPush', 'boundDraftGate', 'unboundCommitGate'],
+  'implement-node': ['boundRemoteMerge', 'unboundRemoteMerge', 'boundManualCi', 'unboundManualCi', 'unboundNoPush', 'commitOnly', 'assignedDraftPush', 'draftPr', 'noOtherPush', 'noProtectedPush', 'boundDraftGate', 'unboundCommitGate', 'boundRulesInterpolation'],
   research: ['noPush', 'noRemoteMerge', 'noManualCi'],
   'review-changes': ['noPush', 'noRemoteMerge', 'noManualCi'],
   'swarm-review': ['noPush', 'noRemoteMerge', 'noManualCi'],
@@ -40,17 +43,61 @@ const ratioMutations = {
 }
 const ratioMarkerFor = {
   ...workflowEffectPolicy,
-  commitOnly: 'Commit-only: do not push any branch or open a pull request',
+  commitOnly: 'Commit-only.',
   boundDraftGate: 'if maybe.is_some(a.baseSha) and not (a.commitOnly ?? false) {',
   unboundCommitGate: 'if (a.commitOnly ?? false) and (a.noBuilds ?? false) {',
+  boundRulesInterpolation: '{rules}{cache}{approved_plan}{checks}',
+  boundRemoteMerge: workflowEffectPolicy.noRemoteMerge,
+  unboundRemoteMerge: workflowEffectPolicy.noRemoteMerge,
+  boundManualCi: workflowEffectPolicy.noManualCi,
+  unboundManualCi: workflowEffectPolicy.noManualCi,
+  unboundNoPush: workflowEffectPolicy.noPush,
 }
-const ratioEffectProblems = (name, source) => (ratioMutations[name] || [])
-  .filter((field) => !source.toLowerCase().includes(ratioMarkerFor[field].toLowerCase()))
-  .map((field) => effectIdFor[field])
+const sourceSlice = (source, start, end) => {
+  const from = source.indexOf(start)
+  const to = source.indexOf(end, from)
+  return from < 0 || to < 0 ? '' : source.slice(from, to)
+}
+const implementNodeCallProblems = (source) => sourceSlice(source, 'const briefFor = ', '// doctrine:prompts:begin')
+  .includes('${rulesFor(from, node.checks)}') ? [] : ['rules-interpolation']
+const ratioEffectProblems = (name, source) => {
+  if (name !== 'implement-node') return (ratioMutations[name] || [])
+    .filter((field) => !source.toLowerCase().includes(ratioMarkerFor[field].toLowerCase()))
+    .map((field) => effectIdFor[field])
+  const unbound = sourceSlice(source, 'fn writer_rules(no_builds: Bool)', '// doctrine:prompts:begin')
+  const bound = sourceSlice(source, 'let rules = if maybe.is_some(a.baseSha)', '\n  let checks =')
+  const brief = sourceSlice(source, 'let brief = "Implement plan node {options.id}', '\n\n  adapter.write_head')
+  const scoped = {
+    boundRemoteMerge: bound,
+    unboundRemoteMerge: unbound,
+    boundManualCi: bound,
+    unboundManualCi: unbound,
+    unboundNoPush: unbound,
+    commitOnly: unbound,
+    assignedDraftPush: bound,
+    draftPr: bound,
+    noOtherPush: bound,
+    noProtectedPush: bound,
+    boundDraftGate: source,
+    unboundCommitGate: source,
+    boundRulesInterpolation: brief,
+  }
+  return Object.entries(scoped).filter(([field, text]) => !text.toLowerCase().includes(ratioMarkerFor[field].toLowerCase()))
+    .map(([field]) => effectIdFor[field])
+}
+const ratioPolicyRegion = (name, source, field) => {
+  if (name !== 'implement-node') return source
+  if (field === 'boundRulesInterpolation') return sourceSlice(source, 'let brief = "Implement plan node {options.id}', '\n\n  adapter.write_head')
+  if (field === 'unboundCommitGate' || field === 'boundDraftGate') return source
+  if (field.startsWith('unbound') || field === 'commitOnly') return sourceSlice(source, 'fn writer_rules(no_builds: Bool)', '// doctrine:prompts:begin')
+  return sourceSlice(source, 'let rules = if maybe.is_some(a.baseSha)', '\n  let checks =')
+}
 const ratioCallsites = {
   'implement-node': [
     'if maybe.is_some(a.baseSha) and not (a.commitOnly ?? false) {',
     'if (a.commitOnly ?? false) and (a.noBuilds ?? false) {',
+    'Commit-only. Do not push any branch.',
+    '{rules}{cache}{approved_plan}{checks}',
     'Critic gate, round {round}, for plan node {options.id}: review branch',
   ],
   research: [
@@ -71,7 +118,7 @@ const ratioCallsites = {
   ],
   'triage-ci': [
     'Do not act on any route. {rules()}\\n{text.join(headings, "\\n\\n")}',
-    'Try to refute it: could a "flake" or "infra" failure really be a deterministic bug the change introduced, or a "real" failure be runner trouble? {rules()}\\n{excerpt(c)}',
+    'runner trouble? {rules()}\\n{excerpt(c)}',
     'Do not act on any route. {rules()}\\n{details}',
   ],
 }
@@ -108,13 +155,29 @@ export const registerWorkflowEffectTests = ({ test, dryRun, cases, nodes }) => {
     }
   });
 
+  test('implement-node bound policy and rules interpolation negatives stay scoped to production definitions', () => {
+    const source = sourceOf('implement-node')
+    const publish = sourceSlice(source, 'const publishRule', '\nconst DONE')
+    const withoutDraft = publish.replace(workflowEffectPolicy.draftPr, '')
+    assert.notEqual(withoutDraft, publish, 'bound draft policy fixture did not target publishRule')
+    assert.ok(effectIds('implement-node', source.replace(publish, withoutDraft)).includes('draft-pr-only'), 'Rule 16 accepted a bound branch without its draft-only restriction')
+
+    assert.deepEqual(implementNodeCallProblems(source), [], 'implement-node must interpolate rulesFor into its actual implementer brief')
+    const brief = sourceSlice(source, 'const briefFor = ', '// doctrine:prompts:begin')
+    const withoutRules = brief.replace('${rulesFor(from, node.checks)}', '')
+    assert.notEqual(withoutRules, brief, 'rules interpolation fixture did not target briefFor')
+    assert.ok(implementNodeCallProblems(source.replace(brief, withoutRules)).includes('rules-interpolation'), 'removing rulesFor from the implementer brief was not detected')
+  });
+
   test('handwritten Ratio adapter prompts retain separate effect restrictions outside generated blocks', () => {
     for (const name of Object.keys(ratioMutations)) {
       const source = ratioSourceOf(name)
       assert.deepEqual(ratioEffectProblems(name, source), [], `${name}: manual Ratio policy`)
       for (const field of ratioMutations[name]) {
         const marker = ratioMarkerFor[field]
-        const changed = removeAll(source, marker)
+        const region = ratioPolicyRegion(name, source, field)
+        const changedRegion = removeAll(region, marker)
+        const changed = source.replace(region, changedRegion)
         assert.notEqual(changed, source, `${name}: Ratio negative fixture for ${field} did not alter the adapter`)
         assert.ok(ratioEffectProblems(name, changed).includes(effectIdFor[field]), `${name}: Ratio policy drift was not reported for ${field}`)
       }
