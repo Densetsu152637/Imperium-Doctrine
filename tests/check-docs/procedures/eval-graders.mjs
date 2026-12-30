@@ -7,12 +7,28 @@ import { fileURLToPath } from 'node:url';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const evals = join(root, 'evals');
 
-function front(text) {
+function front(text, source = 'frontmatter') {
   const match = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
   if (!match) return null;
   return Object.fromEntries(match[1].split(/\r?\n/).flatMap((line) => {
     const field = /^([A-Za-z_]+):\s*(.*)$/.exec(line);
-    return field ? [[field[1], field[2].replace(/^['"]|['"]$/g, '')]] : [];
+    if (!field) return [];
+    const [key, rawValue] = [field[1], field[2].trim()];
+    const isRegexField = key === 'pattern' || key === 'input_match';
+    if (isRegexField && rawValue.startsWith('"') && rawValue.includes('\\')) {
+      throw new Error(`${source}: escaped double-quoted ${key} is unsupported; use single-quoted YAML or add YAML escape decoding.`);
+    }
+    const first = rawValue[0];
+    const last = rawValue[rawValue.length - 1];
+    if ((first === "'" || first === '"') && last !== first) {
+      throw new Error(`${source}: mismatched quotes for ${key}.`);
+    }
+    if (first === "'" || first === '"') {
+      const value = rawValue.slice(1, -1);
+      return [[key, first === "'" ? value.replace(/''/g, "'") : value]];
+    }
+    if (last === "'" || last === '"') throw new Error(`${source}: mismatched quotes for ${key}.`);
+    return [[key, rawValue]];
   }));
 }
 
@@ -26,7 +42,15 @@ function graderFiles(directory = evals, insideGraders = false) {
 }
 
 const graderPaths = graderFiles();
-const readGrader = (relativePath) => front(readFileSync(join(root, relativePath), 'utf8'));
+const readGrader = (relativePath) => front(readFileSync(join(root, relativePath), 'utf8'), relativePath);
+function compileExpression(grader, field, source) {
+  const expression = grader[field];
+  if (typeof expression !== 'string') throw new Error(source + ': missing ' + field + ' expression.');
+  if (/\(\?[a-z]+\)/i.test(expression)) {
+    throw new Error(source + ': unsupported inline flags in ' + field + '; use a separate flags field for pattern or character classes for input_match.');
+  }
+  return new RegExp(expression, field === 'pattern' ? grader.flags ?? '' : '');
+}
 const ratioGraders = 'evals/imperium-ratio-routing/graders';
 const routes = [
   'tester-aedile',
@@ -60,20 +84,56 @@ test('every eval regex and tool input matcher compiles with portable JavaScript 
   const regexes = [];
   const inputMatchers = [];
   for (const path of graderPaths) {
-    const grader = front(readFileSync(path, 'utf8'));
+    const grader = front(readFileSync(path, 'utf8'), path);
     assert.ok(grader?.type, `${path}: grader frontmatter`);
-    if (grader.type === 'regex') {
-      assert.ok(grader.pattern, `${path}: regex pattern`);
-      assert.doesNotMatch(grader.pattern, /\(\?[imsu]+\)/, `${path}: inline regex flags are unsupported`);
-      regexes.push(new RegExp(grader.pattern, grader.flags ?? ''));
-    }
-    if (grader.input_match !== undefined) {
-      assert.doesNotMatch(grader.input_match, /\(\?[imsu]+\)/, `${path}: inline input_match flags are unsupported`);
-      inputMatchers.push(new RegExp(grader.input_match));
-    }
+    if (grader.type === 'regex') regexes.push(compileExpression(grader, 'pattern', path));
+    if (grader.input_match !== undefined) inputMatchers.push(compileExpression(grader, 'input_match', path));
   }
   assert.ok(regexes.length >= 15, 'the suite regex graders were compiled');
   assert.ok(inputMatchers.length >= 4, 'the suite tool input matchers were compiled');
+});
+
+test('the compiler rejects malformed expressions and unsafe quoted regex fields', () => {
+  assert.throws(() => compileExpression({ pattern: '[' }, 'pattern', 'broken pattern'), SyntaxError);
+  assert.throws(() => compileExpression({ pattern: '(?i)word' }, 'pattern', 'inline flag pattern'), /unsupported inline flags/);
+  assert.throws(() => compileExpression({ input_match: '[' }, 'input_match', 'broken input_match'), SyntaxError);
+  assert.throws(() => compileExpression({ input_match: '(?i)word' }, 'input_match', 'inline flag input_match'), /unsupported inline flags/);
+  const unsafeQuotedRegex = String.raw`---
+type: regex
+pattern: "\b24\b"
+---`;
+  assert.throws(() => front(unsafeQuotedRegex, 'unsafe quoted grader'), /single-quoted YAML/);
+  const unsafeQuotedMatcher = String.raw`---
+type: tool_used
+input_match: "\bword\b"
+---`;
+  assert.throws(() => front(unsafeQuotedMatcher, 'unsafe quoted matcher'), /single-quoted YAML/);
+  assert.doesNotThrow(() => compileExpression({ pattern: '\\b24\\b' }, 'pattern', 'corrected pattern'));
+  assert.doesNotThrow(() => compileExpression({ input_match: '[Dd]efect [Cc]lass' }, 'input_match', 'corrected input_match'));
+});
+
+test('single-quoted zerg graders preserve regex escapes, boundaries, case and tier', () => {
+  const thresholdPath = 'evals/swarm-zerg-clear/graders/threshold.md';
+  const thresholdGrader = readGrader(thresholdPath);
+  assert.ok(thresholdGrader.pattern.includes('\\b24\\b'), 'single-quoted scalar preserves word-boundary escapes');
+  const threshold = compileExpression(thresholdGrader, 'pattern', thresholdPath);
+  assert.equal(threshold.test('Zerg threshold 24'), true);
+  assert.equal(threshold.test('zerg threshold 24'), true);
+  assert.equal(threshold.test('24 is the zerg threshold'), true);
+  assert.equal(threshold.test('Zerg threshold 124'), false);
+  assert.equal(threshold.test('Zerg\nthreshold 24'), false);
+
+  const tierPath = 'evals/swarm-zerg-below-threshold/graders/highest-tier.md';
+  const tierGrader = readGrader(tierPath);
+  assert.ok(tierGrader.pattern.includes('\\b24\\b'), 'single-quoted scalar preserves tier boundaries');
+  const tier = compileExpression(tierGrader, 'pattern', tierPath);
+  assert.equal(tier.test('24 Highest tier'), true);
+  assert.equal(tier.test('24 highest tier'), true);
+  assert.equal(tier.test('24 Tier 3'), true);
+  assert.equal(tier.test('24 tier 3'), true);
+  assert.equal(tier.test('124 Tier 3'), false);
+  assert.equal(tier.test('24 Tier 2'), false);
+  assert.equal(tier.test('24\nTier 3'), false);
 });
 
 test('the four repaired input_match expressions keep positive, negative and zero-call behavior', () => {
