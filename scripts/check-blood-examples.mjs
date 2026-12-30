@@ -48,7 +48,8 @@ export function parseTestSummary(output) {
 }
 
 export function assertTestEvidence(summary, expectedTests) {
-  assert.equal(summary.listed, expectedTests, 'Blood did not discover the expected tests');
+  assert.ok(Number.isSafeInteger(expectedTests) && expectedTests > 0, 'expected test count must be a positive safe integer');
+  assert.equal(summary.listed, 0, 'Blood used list-only output instead of a normal test run');
   assert.equal(summary.picked, expectedTests, 'Blood did not select the expected tests');
   assert.equal(summary.executed, expectedTests, 'Blood did not execute every expected test');
   assert.equal(summary.passed, expectedTests, 'Blood did not report every expected test as passed');

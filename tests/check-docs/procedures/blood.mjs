@@ -48,13 +48,20 @@ test('accepts only the exact pinned compiler version line', () => {
   assert.throws(() => validateVersionOutput('blood 0.0.27\n'), /unrecognized/);
 });
 
-test('parses the pinned CLI summary and requires every example test to execute and pass', () => {
-  const summary = parseTestSummary('ok listed=1 picked=1 executed=1 passed=1 failed=0 skipped=0 refused=0\n');
-  assert.deepEqual(summary, { listed: 1, picked: 1, executed: 1, passed: 1, failed: 0, skipped: 0, refused: 0, cached: 0 });
+test('accepts normal execution with listed=0 and rejects list-only output', () => {
+  const summary = parseTestSummary('ok listed=0 picked=1 executed=1 passed=1 failed=0 skipped=0 refused=0\n');
+  assert.deepEqual(summary, { listed: 0, picked: 1, executed: 1, passed: 1, failed: 0, skipped: 0, refused: 0, cached: 0 });
   assertTestEvidence(summary, 1);
-  assert.throws(() => assertTestEvidence(parseTestSummary('ok listed=1 picked=1 executed=0 passed=0 failed=0 skipped=0 refused=0 cached=1\n'), 1), /did not execute/);
-  assert.throws(() => assertTestEvidence(parseTestSummary('ok listed=1 picked=1 executed=1 passed=0 failed=1 skipped=0 refused=0\n'), 1), /did not report every/);
-  assert.throws(() => assertTestEvidence(parseTestSummary('ok listed=0 picked=0 executed=0 passed=0 failed=0 skipped=0 refused=0\n'), 1), /did not discover/);
+  assert.throws(() => assertTestEvidence(summary, 0), /positive safe integer/);
+  assert.throws(() => assertTestEvidence(summary, Number.MAX_SAFE_INTEGER + 1), /positive safe integer/);
+  assert.throws(() => assertTestEvidence(parseTestSummary('ok listed=1 picked=0 executed=0 passed=0 failed=0 skipped=0 refused=0\n'), 1), /list-only/);
+  assert.throws(() => assertTestEvidence(parseTestSummary('ok listed=0 picked=0 executed=0 passed=0 failed=0 skipped=0 refused=0\n'), 1), /did not select/);
+  assert.throws(() => assertTestEvidence(parseTestSummary('ok listed=0 picked=1 executed=0 passed=0 failed=0 skipped=0 refused=0 cached=1\n'), 1), /did not execute/);
+  assert.throws(() => assertTestEvidence(parseTestSummary('ok listed=0 picked=1 executed=1 passed=0 failed=0 skipped=0 refused=0\n'), 1), /did not report every/);
+  assert.throws(() => assertTestEvidence(parseTestSummary('ok listed=0 picked=1 executed=1 passed=1 failed=1 skipped=0 refused=0\n'), 1), /reported failed/);
+  assert.throws(() => assertTestEvidence(parseTestSummary('ok listed=0 picked=1 executed=1 passed=1 failed=0 skipped=1 refused=0\n'), 1), /skipped tests/);
+  assert.throws(() => assertTestEvidence(parseTestSummary('ok listed=0 picked=1 executed=1 passed=1 failed=0 skipped=0 refused=1\n'), 1), /refused tests/);
+  assert.throws(() => assertTestEvidence(parseTestSummary('ok listed=0 picked=1 executed=1 passed=1 failed=0 skipped=0 refused=0 cached=1\n'), 1), /cached results/);
   assert.throws(() => parseTestSummary('ok listed=1 passed=1 failed=0\n'), /malformed/);
   assert.throws(() => parseTestSummary('compiler produced no summary\n'), /found 0/);
 });

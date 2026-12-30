@@ -45,7 +45,7 @@ Role: root. Lane: claude. Load when: running, porting, adding or replaying a bui
 
 A failed critic call or missing findings list returns `resume-pr-review` with branch, worktree, commit and any draft PR. Root resumes that head with the same critic.
 
-`bind-reviewed-pair` requires an explicitly empty findings list and passing brief checks, or the implementer's own passing checks when none requested. Missing or failing checks on a clean review return `verify-acceptance`. Open findings return `triage-pr-findings`.
+`bind-reviewed-pair` requires an explicit empty findings list and passing brief checks. If none were requested, the implementer's own checks must pass. Missing or failing checks return `verify-acceptance`. Open findings return `triage-pr-findings`.
 
 ### Visual-only video inspection
 
@@ -70,7 +70,7 @@ For `review-changes`, give the PR, exact base and head SHAs, three-dot range and
 
 One-shot reviews wait for root-recorded `owners` and verified `completion` (branch, worktree, revisions). `handoffOnly` or `owners` enable root dispatch. Composites forward them. Resume by run ID. See [PR lifecycle](../skills/git-publication/SKILL.md#feature-pr-lifecycle).
 
-Triage failing `release/` heads with PR, failed SHA and branch. The recorded pair and distinct train-wide fixer handle aggregate triage. Carry `checkId` or exact name, OS and log locator through confirmation. Duplicate identities stay unresolved. Backlog keys are `owner/repo#PR`. Outside a PR, independent implementation and review need `standalone: true` in `fix-round`.
+Triage failing `release/` heads by PR, failed SHA and branch. The recorded pair and distinct train-wide fixer handle aggregate triage. Carry `checkId` or exact name, OS and log locator through confirmation. Duplicate identities stay unresolved. Backlog keys are `owner/repo#PR`. For independent implementation and review outside a PR, set `standalone: true` in `fix-round`.
 
 Resume landing chains by unit with `continuations` (worktree, reviewed base/head and original slots). Verify both commits before publication.
 
@@ -80,9 +80,9 @@ Resume rule capture with `checkpoint` (target, version, checks). Identify claims
 
 Routine procedures need no trigger unless the user opts out. Feature swarms need one. User `CLAUDE.md` can override this default.
 
-- Procedure workflows run routine owner tasks. The library includes `capture-rule, debug-failure, digest-links, fix-round, implement-node, inspect-media, land-chain, memory-prune, migrate, plan-check, pr-backlog-sweep, release-gates, review-changes, review-fix, roadmap-sync, salvage-leaf, security-assess, shepherd-local, triage-ci, upgrade-deps, validate-queue, walk-journeys`. Owners link scripts, retain policy and supply runner fallbacks.
+- Procedure workflows are the scripts a prose owner runs as a routine step. The library includes `capture-rule`, `debug-failure`, `digest-links`, `fix-round`, `implement-node`, `inspect-media`, `land-chain`, `memory-prune`, `migrate`, `plan-check`, `pr-backlog-sweep`, `release-gates`, `review-changes`, `review-fix`, `roadmap-sync`, `salvage-leaf`, `security-assess`, `shepherd-local`, `triage-ci`, `upgrade-deps`, `validate-queue`, `walk-journeys`. Owners link their scripts first, retain policy and supply fallback steps when the runner is absent.
 - Feature swarms (`swarm-review`, `swarm-roadmap`, `research`, `innovate`) tackle broad or open tasks when owners trigger or name them. See the [swarm skill](../skills/swarm/SKILL.md).
-- Agents cannot merge PRs, push merges or trigger or rerun CI. Root owns findings, owner decisions, readiness, remote merges, tags, publishing, memory edits and model ceiling. Only authorized initial implementers may push assigned feature branches and open draft PRs. Commit-only and build-only modes never push. Joiners may fetch and sync the recorded base, then merge assigned work branches only in a confirmed unprotected local train branch. Stop if protection is unclear.
+- Root owns findings, decisions, readiness, remote merges, tags, publishing, memory edits and model ceiling. Only authorized initial implementers may push assigned branches for draft PRs. No pushes in commit-only or build-only mode. No PR merges, remote merges or manual CI. Join only assigned branches and the recorded base into a confirmed unprotected local train.
 - Tier: `tier` is 1 to 3 (default 2); tier 1 caps a run at 3 agents, children included ([intensity ladder](../skills/swarm/SKILL.md#intensity-ladder)).
 - Models: each stage sets `model` and `effort` in `agent(..., { model, effort })` at the minimum capable tier: Economy for explorers, validators and extraction; Specialist for implementers, debuggers, critics, documenters and navigators; Frontier only for a security-boundary auditor, a hard architect stage, or after a recorded capability gap ([model and effort](../skills/dispatch/model-and-effort.md)). Model names come from `args.models`, with the host's names as defaults, never from a profile name. Every `agent()` call in a shipped script must pass `model`, and the docs checker (rule 16) fails a call without one, so no stage inherits root's model.
 - Root sets `args.ceiling` to `light`, `balanced` or `heavy`. A stage above it uses the ceiling and logs that.

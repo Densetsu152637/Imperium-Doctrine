@@ -113,7 +113,7 @@ fn adjudicate(s: Configuration, adapter: Host, unit: Unit, pending: [Dispute]) -
   })
 }
 
-fn decide(adapter: Host, unit: Unit, findings: [Finding], replies: [Votes?]) -> [Verified] {
+fn decide(s: Configuration, adapter: Host, unit: Unit, findings: [Finding], replies: [Votes?]) -> [Verified] {
   var kept: [Verified] = []
   var pending: [Dispute] = []
   for finding in findings {
@@ -137,7 +137,7 @@ fn verify(s: Configuration, adapter: Host, unit: Unit, findings: [Finding]) -> [
     let brief = "Independent verifier ({lens} lens) for partition {unit.id} of {unit.repo}, checkout {unit.root ?? ""} (read-only). For EACH finding, open the cited code and try to REFUTE it under the {lens} lens: does the code really do this, is the impact real and reachable, is it handled elsewhere, is it a known in-flight defect? Default real=false when the evidence does not hold. Give a corrected severity.\n{s.rules}\nFindings:\n{host.pretty(json.encode(list.map(findings, finding_json)))}"
     adapter.vote(opts("Verify", "verify-{text.before(lens, " ")}:{unit.id}", "critic", standard), brief)
   })
-  decide(adapter, unit, findings, list.map(workflow.parallel(tasks), |reply| host.settled(reply)))
+  decide(s, adapter, unit, findings, list.map(workflow.parallel(tasks), |reply| host.settled(reply)))
 }
 
 fn inspect(s: Configuration, adapter: Host, units: [Unit]) -> [Inspected] {
@@ -231,7 +231,9 @@ fn synthesis_brief(tier: Int, repos: [Repo], findings: [Verified], report: Str?)
   let report_step = if let path = report { if path != "" {"3. Write the full report (every confirmed finding with location, evidence, fix and its node) as Markdown to {path}; write nothing else."} else {"3. Write no files."} } else {"3. Write no files."}
   "Synthesize swarm-review results for {checkouts}.\n1. Deduplicate findings that are the same defect.\n2. Group them into fix nodes (one node = one PR: one implementer, one critic gate, boolean acceptance checks verifiable in CI; each node is a minor set of related fixes, a few medium fixes or one large fix, so collate small same-area fixes into one minor-set node and never make one node per finding; security-relevant marked). Order critical and high security first.\n{report_step}\nDo not edit code, commit or push, merge any remote branch or pull request, or manually rerun or trigger CI jobs.\nFindings:\n{details}"
 
-fn aggregate(s: Configuration, adapter: Host, repos: [Repo], work: [Work]) -> Output {
+}
+
+fn aggregate(s: Configuration, adapter: Host, repos: [Repo], work: [Work], report: Str?) -> Output {
   let inspected = list.flat_map(work, |result| result.inspected)
   let findings = list.flat_map(inspected, |item| item.findings) + list.flat_map(work, |result| result.extra)
   let failed = list.map(list.filter(inspected, |item| item.failed), |item| item.partition.id)
@@ -239,7 +241,7 @@ fn aggregate(s: Configuration, adapter: Host, repos: [Repo], work: [Work]) -> Ou
     failed, skipped: list.flat_map(work, |result| result.skipped)}
   workflow.phase("swarm-review", "Synthesize")
   let synthesis = if list.is_empty(findings) {none} else {
-    adapter.synthesize(opts("Synthesize", "synthesize", "architect", standard), synthesis_brief(s.tier, repos, findings, a.report))
+    adapter.synthesize(opts("Synthesize", "synthesize", "architect", standard), synthesis_brief(s.tier, repos, findings, report))
   }
   {coverage, perPartition: list.map(inspected, |item| item.partition), completeness: list.flat_map(work, |result| result.completeness),
     findings, synthesis}
@@ -248,7 +250,7 @@ fn aggregate(s: Configuration, adapter: Host, repos: [Repo], work: [Work]) -> Ou
 fn execute(a: Args, adapter: Host) -> Output {
   let s = configuration(a)
   let given = a.partitions ?? []
-  if s.tier <= 1 {return aggregate(s, adapter, a.repos, [compact(s, adapter, a.repos, given)])}
+  if s.tier <= 1 {return aggregate(s, adapter, a.repos, [compact(s, adapter, a.repos, given)], a.report)}
   workflow.phase("swarm-review", "Scout")
   let results = workflow.parallel(list.map(a.repos, |repo| || expanded(s, adapter, repo, given)))
   let work = list.map_indexed(results, |index, reply| match reply {
@@ -258,7 +260,7 @@ fn execute(a: Args, adapter: Host) -> Output {
       {units: 0, inspected: [], skipped: ["{a.repos[index].name}: review interrupted"], extra: [], completeness: []}
     },
   })
-  aggregate(s, adapter, a.repos, work)
+  aggregate(s, adapter, a.repos, work, a.report)
 }
 
 fn report_host(replay: host.StrictReplay?) -> Host {
