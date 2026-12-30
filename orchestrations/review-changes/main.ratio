@@ -181,7 +181,7 @@ fn full_find(s: Settings, adapter: Host, scope: Scope, dimensions: [Dimension]) 
 }
 
 fn vote_lens(s: Settings, adapter: Host, batch: [Candidate], lens: Str) -> Votes? {
-  let brief = "Independent verifier ({lens} lens) for the critic gate on {s.range} in {s.checkout} (read-only). {review_context(s)} For EACH finding, open the code and try to REFUTE it: is it real, reachable and in this diff's responsibility? Default real=false when the evidence does not hold. Give a corrected severity. {rules()}\n{host.pretty(json.encode(list.map(batch, candidate_json)))}"
+  let brief = "Independent verifier ({lens} lens) for the critic gate on {s.range} in {s.checkout} (read-only). {review_context(s)} For EACH finding, open the code and try to REFUTE it: is it real, reachable and in this diff's responsibility? Default real=false when the evidence does not hold. Give a corrected severity.\n{rules()}\n{host.pretty(json.encode(list.map(batch, candidate_json)))}"
   adapter.vote(opts("Verify", "verify-{text.before(lens, " ")}", "critic", standard), brief)
 }
 

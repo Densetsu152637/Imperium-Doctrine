@@ -103,19 +103,19 @@ const ratioCallsites = {
   ],
   research: [
     'Write no files. {rules()}\\nLedger:',
-    'return none if coverage is adequate. {rules()}\\nLedger:',
+    '{blind_note} {rules()}\\nList what is missing:',
     'do not weigh or vote on them. {rules()}\\nAnswer:',
   ],
   'review-changes': [
     'Give a corrected severity. {rules()}\\n{host.pretty(json.encode(list.map(reply.findings, finding_json)))}',
-    'Give a corrected severity. {rules()}\\n{host.pretty(json.encode(list.map(batch, candidate_json)))}',
+    'Give a corrected severity.\\n{rules()}\\n{host.pretty(json.encode(list.map(batch, candidate_json)))}',
     'then decide real or not, with severity. {rules()}\\n{host.pretty(json.encode(list.map(disputed, disputed_json)))}',
   ],
   'swarm-review': [
-    'read-only). {s.rules} For EACH finding',
-    'Do not edit files or commit. Do not push any branch. Do not merge a pull request or push a merge to any remote branch. Do not manually rerun or trigger CI jobs. Two verifiers disagreed.',
-    'Write no files. Do not edit code or commit. Do not push any branch.',
-    '3. Write no files.\\nDo not edit code or commit. Do not push any branch.',
+    'Give a corrected severity.\\n{s.rules}\\nFindings:\\n{host.pretty(json.encode(list.map(findings, finding_json)))}',
+    'Two verifiers disagreed. For each, read the code and both reasons, then decide real or not, with severity.\\n{s.rules}\\n{host.pretty(json.encode(list.map(pending, dispute_json)))}',
+    'Write no files; do not edit code, commit or push, merge any remote branch or pull request, or manually rerun or trigger CI jobs.',
+    'Order critical and high security first.\\n{report_step}\\nDo not edit code, commit or push, merge any remote branch or pull request, or manually rerun or trigger CI jobs.',
   ],
   'triage-ci': [
     'Do not act on any route. {rules()}\\n{text.join(headings, "\\n\\n")}',
@@ -123,8 +123,18 @@ const ratioCallsites = {
     'Do not act on any route. {rules()}\\n{details}',
   ],
 }
-const ratioCallsiteProblems = (name, source) => (ratioCallsites[name] || [])
-  .filter((marker) => !source.includes(marker))
+const staleRatioCallsites = {
+  research: ['return none if coverage is adequate. {rules()}\\nLedger:'],
+  'swarm-review': [
+    'Do not edit files or commit. Do not push any branch. Do not merge a pull request or push a merge to any remote branch. Do not manually rerun or trigger CI jobs. Two verifiers disagreed.',
+    '3. Write no files.\\nDo not edit code or commit. Do not push any branch.',
+  ],
+  'triage-ci': ['do not edit files or comment'],
+}
+const ratioCallsiteProblems = (name, source) => [
+  ...(ratioCallsites[name] || []).filter((marker) => !source.includes(marker)).map(() => 'missing corrected prompt placement'),
+  ...(staleRatioCallsites[name] || []).filter((marker) => source.toLowerCase().includes(marker.toLowerCase())).map(() => 'stale prompt placement'),
+]
 
 const policyMode = (name, call, scenario) => {
   const label = call.opts.label || ''

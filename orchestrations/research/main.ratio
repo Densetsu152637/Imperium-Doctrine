@@ -122,7 +122,7 @@ fn assess(s: Settings, adapter: Host, ledger: [Entry], failed: [Str], round: Int
   let detail = host.pretty(ledger_json(ledger))
   let failed_note = if list.is_empty(failed) { "" } else { " (failed: {text.join(failed, "; ")})" }
   let blind_note = if s.blind { "\nYou see only the question and the evidence ledger: no answer has been written yet. Assess the evidence before anything else." } else { "" }
-  let brief = "Completeness critic (round {round}) for research on \"{s.question}\"{s.context_line}\nModalities run: {text.join(s.modalities, "; ")}{failed_note}. Sources read: {list.len(ledger)}.{blind_note}\nList what is missing: an unrun search angle, a claim with a single weak source, a contradiction left unresolved, an obvious source not read. Give one concrete search for each gap; return none if coverage is adequate. {rules()}\nLedger:\n{detail}"
+  let brief = "Completeness critic (round {round}) for research on \"{s.question}\"{s.context_line}\nModalities run: {text.join(s.modalities, "; ")}{failed_note}. Sources read: {list.len(ledger)}.{blind_note} {rules()}\nList what is missing: an unrun search angle, a claim with a single weak source, a contradiction left unresolved, an obvious source not read. Give one concrete search for each gap; return none if coverage is adequate.\nLedger:\n{detail}"
   adapter.check(opts("Check", "completeness:{round}", "critic", standard), brief)
 }
 

@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './lib/helpers.mjs';
 
 export const GUIDE = 'skills/coding/languages/blood.md';
 export const VERSION = '0.0.27';
@@ -101,7 +101,7 @@ export function checkExamples(examples, { compiler = process.env.BLOOD_BIN || 'b
   }
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+if (isMain(import.meta.url)) {
   const examples = validateExamples(extractExamples(readFileSync(GUIDE, 'utf8')));
   checkExamples(examples);
 }

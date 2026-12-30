@@ -11,7 +11,7 @@ type Repo = {name: Str, root: Str, ref?: Str}
 type Unit = {id: Str, repo: Str, root?: Str, scope: Str, sec: Bool}
 type Slice = {id: Str, scope: Str, sec: Bool, lines: Int}
 type Scout = {partitions: [Slice], skipped: [Str]}
-type Args = { replyFormat?: Str,repos: [Repo], partitions?: [Unit], tier?: Int, budget?: Int, known?: [Str], noBuilds?: Bool, rules?: Str}
+type Args = { replyFormat?: Str,repos: [Repo], partitions?: [Unit], tier?: Int, budget?: Int, known?: [Str], noBuilds?: Bool, rules?: Str, report?: Str}
 type Configuration = {tier: Int, budget: Int, rules: Str}
 enum FindingSeverity {critical, high, medium, low}
 type Finding = {id: Str, severity: FindingSeverity, category: Str, title: Str, location: Str, evidence: Str, impact: Str, fix: Str}
@@ -101,9 +101,9 @@ fn dispute_json(item: Dispute) -> Json {
   host.json_object([("finding", finding_json(item.finding)), ("a", vote_json(item.a)), ("b", vote_json(item.b))])
 }
 
-fn adjudicate(adapter: Host, unit: Unit, pending: [Dispute]) -> [Verified] {
+fn adjudicate(s: Configuration, adapter: Host, unit: Unit, pending: [Dispute]) -> [Verified] {
   if list.is_empty(pending) {return []}
-  let brief = "Arbiter for disputed findings in {unit.id} of {unit.repo} (checkout {unit.root ?? ""}, read-only). Do not edit files or commit. Do not push any branch. Do not merge a pull request or push a merge to any remote branch. Do not manually rerun or trigger CI jobs. Two verifiers disagreed. For each, read the code and both reasons, then decide real or not, with severity.\n{host.pretty(json.encode(list.map(pending, dispute_json)))}"
+  let brief = "Arbiter for disputed findings in {unit.id} of {unit.repo} (checkout {unit.root ?? ""}, read-only). Two verifiers disagreed. For each, read the code and both reasons, then decide real or not, with severity.\n{s.rules}\n{host.pretty(json.encode(list.map(pending, dispute_json)))}"
   let arbiter = adapter.vote(opts("Verify", "arbiter:{unit.id}", "critic", standard), brief)
   list.filter_map::<Dispute, Verified>(pending, |item| {
     if let vote = ballot(arbiter, item.finding.id) {
@@ -125,7 +125,7 @@ fn decide(adapter: Host, unit: Unit, findings: [Finding], replies: [Votes?]) -> 
       pending = pending + [{finding, a: ballot(replies[0], finding.id), b: ballot(replies[1], finding.id)}]
     }
   }
-  kept + adjudicate(adapter, unit, pending)
+  kept + adjudicate(s, adapter, unit, pending)
 }
 
 fn verify(s: Configuration, adapter: Host, unit: Unit, findings: [Finding]) -> [Verified] {
@@ -134,7 +134,7 @@ fn verify(s: Configuration, adapter: Host, unit: Unit, findings: [Finding]) -> [
   let lenses = ["correctness and reachability", if unit.sec {"security and exploitability"} else {"impact and severity"}]
   let lenses = if s.tier >= 3 {lenses + ["does it reproduce from the code path end to end"]} else {lenses}
   let tasks = list.map(lenses, |lens| || {
-    let brief = "Independent verifier ({lens} lens) for partition {unit.id} of {unit.repo}, checkout {unit.root ?? ""} (read-only). {s.rules} For EACH finding, open the cited code and try to REFUTE it under the {lens} lens: does the code really do this, is the impact real and reachable, is it handled elsewhere, is it a known in-flight defect? Default real=false when the evidence does not hold. Give a corrected severity.\nFindings:\n{host.pretty(json.encode(list.map(findings, finding_json)))}"
+    let brief = "Independent verifier ({lens} lens) for partition {unit.id} of {unit.repo}, checkout {unit.root ?? ""} (read-only). For EACH finding, open the cited code and try to REFUTE it under the {lens} lens: does the code really do this, is the impact real and reachable, is it handled elsewhere, is it a known in-flight defect? Default real=false when the evidence does not hold. Give a corrected severity.\n{s.rules}\nFindings:\n{host.pretty(json.encode(list.map(findings, finding_json)))}"
     adapter.vote(opts("Verify", "verify-{text.before(lens, " ")}:{unit.id}", "critic", standard), brief)
   })
   decide(adapter, unit, findings, list.map(workflow.parallel(tasks), |reply| host.settled(reply)))
@@ -218,18 +218,18 @@ fn verified_json(finding: Verified) -> Json {
   json.set(verified, "/repo", json.encode(finding.repo))
 }
 
-fn synthesis_brief(tier: Int, repos: [Repo], findings: [Verified]) -> Untrusted<Str> {
+fn synthesis_brief(tier: Int, repos: [Repo], findings: [Verified], report: Str?) -> Untrusted<Str> {
   let details = host.pretty(json.encode(list.map(findings, verified_json)))
   if tier <= 1 {
-    return "Group these unverified swarm-review findings into fix nodes (one node = one PR, sized as a minor set, a few medium fixes or one large fix, with boolean acceptance checks); mark each finding's node and keep severities. Write no files. Do not edit code or commit. Do not push any branch. Do not merge a pull request or push a merge to any remote branch. Do not manually rerun or trigger CI jobs.\n{details}"
+    return "Group these unverified swarm-review findings into fix nodes (one node = one PR, sized as a minor set, a few medium fixes or one large fix, with boolean acceptance checks); mark each finding's node and keep severities. Write no files; do not edit code, commit or push, merge any remote branch or pull request, or manually rerun or trigger CI jobs.\n{details}"
   }
   let checkouts = text.join(list.map(repos, |repo| {
     let ref = repo.ref ?? ""
     let revision = if ref == "" {""} else {" @ {ref}"}
     "{repo.name} ({repo.root}{revision})"
   }), ", ")
-  "Synthesize swarm-review results for {checkouts}.\n1. Deduplicate findings that are the same defect.\n2. Group them into fix nodes (one node = one PR: one implementer, one critic gate, boolean acceptance checks verifiable in CI; each node is a minor set of related fixes, a few medium fixes or one large fix, so collate small same-area fixes into one minor-set node and never make one node per finding; security-relevant marked). Order critical and high security first.\n3. Write no files.\nDo not edit code or commit. Do not push any branch. Do not merge a pull request or push a merge to any remote branch. Do not manually rerun or trigger CI jobs.\nFindings:\n{details}"
-}
+  let report_step = if let path = report { if path != "" {"3. Write the full report (every confirmed finding with location, evidence, fix and its node) as Markdown to {path}; write nothing else."} else {"3. Write no files."} } else {"3. Write no files."}
+  "Synthesize swarm-review results for {checkouts}.\n1. Deduplicate findings that are the same defect.\n2. Group them into fix nodes (one node = one PR: one implementer, one critic gate, boolean acceptance checks verifiable in CI; each node is a minor set of related fixes, a few medium fixes or one large fix, so collate small same-area fixes into one minor-set node and never make one node per finding; security-relevant marked). Order critical and high security first.\n{report_step}\nDo not edit code, commit or push, merge any remote branch or pull request, or manually rerun or trigger CI jobs.\nFindings:\n{details}"
 
 fn aggregate(s: Configuration, adapter: Host, repos: [Repo], work: [Work]) -> Output {
   let inspected = list.flat_map(work, |result| result.inspected)
@@ -239,7 +239,7 @@ fn aggregate(s: Configuration, adapter: Host, repos: [Repo], work: [Work]) -> Ou
     failed, skipped: list.flat_map(work, |result| result.skipped)}
   workflow.phase("swarm-review", "Synthesize")
   let synthesis = if list.is_empty(findings) {none} else {
-    adapter.synthesize(opts("Synthesize", "synthesize", "architect", standard), synthesis_brief(s.tier, repos, findings))
+    adapter.synthesize(opts("Synthesize", "synthesize", "architect", standard), synthesis_brief(s.tier, repos, findings, a.report))
   }
   {coverage, perPartition: list.map(inspected, |item| item.partition), completeness: list.flat_map(work, |result| result.completeness),
     findings, synthesis}
