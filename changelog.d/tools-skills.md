@@ -1,4 +1,4 @@
 ---
-section: Changed
+section: Docs
 ---
-- Add discoverable, host-neutral guidance for plan, changelog, docs, and Claude transcript usage tools, including preview and write boundaries and incomplete-result handling.
+- Document installation and host-neutral discovery for the twelve Imperium Tools skills and the separate CAS skill.
