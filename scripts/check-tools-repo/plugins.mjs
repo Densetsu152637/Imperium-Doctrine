@@ -64,6 +64,9 @@ const readCatalogue = (root, { host, path, source }, includedNames) => {
     ...entries
       .filter(({ folder }) => !folder.ok)
       .map(({ entry, folder }) => `${path}: catalogue: source path of "${entry.name}" ${folder.error}`),
+    ...entries
+      .filter(({ entry, folder }) => folder.ok && entry.name !== folder.value.slice('plugins/'.length))
+      .map(({ entry, folder }) => `${path}: catalogue: name "${entry.name}" does not match plugin folder "${folder.value}"`),
     ...keyProblems(path, json.value, CATALOGUE_KEYS[host].top),
     ...entries.flatMap(({ entry }) => keyProblems(path, entry, CATALOGUE_KEYS[host].entry)),
     ...(host === 'codex' ? policyProblems(path, entries) : []),
@@ -87,6 +90,7 @@ const readManifests = (root, folder) =>
 
 const manifestProblems = (folder, manifests, catalogues) => {
   const [claude, codex] = manifests;
+  const folderName = folder.slice('plugins/'.length);
   const unread = manifests.filter((manifest) => !manifest.ok).map(({ path, error }) => `${path}: manifest: ${error}`);
   const unlisted = catalogues
     .filter(({ entries }) => !entries.some((item) => item.folder.value === folder))
@@ -99,7 +103,12 @@ const manifestProblems = (folder, manifests, catalogues) => {
         }
         return claude.value[field] === codex.value[field] ? [] : [`${folder}: manifest: the two manifests differ in ${field}`];
       });
-  return [...unread, ...unlisted, ...fields];
+  const identity = unread.length || typeof claude.value.name !== 'string'
+    ? []
+    : claude.value.name === folderName
+      ? []
+      : [`${folder}: manifest: name "${claude.value.name}" does not match plugin folder "${folderName}"`];
+  return [...unread, ...unlisted, ...fields, ...identity];
 };
 
 const licenceProblems = (root, folder) => {
