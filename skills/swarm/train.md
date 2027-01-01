@@ -2,6 +2,8 @@
 
 At departure, use each repository's baseline and distinct completed implementation IDs per the [release-train checklist](../operations/train-version.md). Owner approval and release gates still apply.
 
+New repositories may adopt [fast experimental checks and tested promotion](../ci-and-hardware/native-os-ci.md#experimental-promotion-for-new-repositories). This does not change the CI policy of an existing repository or authorize migrating Doctrine or Models.
+
 Role: root. Lane: core. Load when: a swarm builds forests of a plan or roadmap, or the owner says "zerg it", "zerg this" or "zerg the roadmap".
 
 **Swarm or zerg.** The only difference: a swarm has a bounded tier, so it can afford more remote CI. A zerg is so fast that remote CI cannot keep up, so it runs fewer remote checks. Fewer means fewer remote runs, never fewer tests: the same suites run locally at every join, and nothing is finished or published without the full local run and the final remote run.

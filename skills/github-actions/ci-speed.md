@@ -4,6 +4,8 @@ Role: shared. Lane: core. Load when: designing or changing CI so that PR-time ru
 
 With dozens of parallel PRs, each merge into the base makes every other PR stale, and rerunning full CI on each saturates the runners for hours. The design below keeps PR-time runs small and runs the full suite once per train.
 
+For a new repository adopting [experimental promotion](../ci-and-hardware/native-os-ci.md#experimental-promotion-for-new-repositories), use the same split across branches: fast affected checks on feature PRs into `experimental`, then the full active-OS suite on the single promotion PR into `main`, against its exact candidate tree. Preserve required checks on every PR. This layout is opt-in for new repositories; keep existing repositories' current branch defaults and CI placement until their owner separately approves a migration.
+
 ## Affected-only PR jobs
 
 - **Changes detection.** A first job lists changed paths (for example `dorny/paths-filter`, or `git diff --name-only` against the merge base) and maps them to affected units: packages, crates, services or doc areas. Reverse dependencies count: a change to a library affects every unit that depends on it (for Cargo, `cargo metadata` or `cargo tree --invert`; for npm workspaces, the workspace graph). Treat changes to shared build files, lockfiles, toolchain pins and `.github/workflows/**` as affecting everything.

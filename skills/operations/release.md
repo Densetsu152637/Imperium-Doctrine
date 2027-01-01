@@ -16,6 +16,8 @@ Release gates, each checked and recorded before publishing:
 6. After publishing, install the released version from the registry in a clean environment and run a smoke check.
 7. Record a rollback note: how to yank, deprecate or supersede the version, and what cannot be undone.
 
+The tested `experimental` → `main` promotion described by [the CI merge gates](../ci-and-hardware/native-os-ci.md#experimental-promotion-for-new-repositories) is a protected-branch merge gate, not release evidence. Keep the full exact-tag release check and all existing release gates.
+
 For gates 1-4 before and 6-7 after publishing, run `workflow release-gates`. Check by hand if unavailable or denied. It returns one row per gate and package (`pass`, `fail` or `unverified`), is read-only, takes only dry-run commands and returns `published: false`. Gate 5 (the owner's authorization) and the tag push stay with root: the workflow never publishes, tags or pushes, and a row it returns is evidence, not authorization.
 
 For several packages, publish in dependency order (dependencies before their dependents) and confirm each is installable before the next.
