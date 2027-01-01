@@ -82,6 +82,9 @@ test('ci-scope: the workflow takes its systems from the script and gates every j
   assert.match(workflow, /\n    types: \[opened, synchronize, reopened, edited\]\n/);
   // Same-head events must not cancel: the cancelled run's failed check would stay on the head.
   assert.match(workflow, /\n  cancel-in-progress: >-\n    \$\{\{ github\.event_name == 'pull_request'\n        && \(github\.event\.action == 'synchronize' \|\| github\.event\.changes\.base != null\) \}\}\n/);
-  assert.match(workflow, /\npermissions:\n  contents: read\n/);
-  assert.equal(workflow.match(/permissions:/g).length, 1);
+  assert.match(workflow, /^permissions:\n  contents: read\n/m);
+  for (const name of ['hardware-trace', 'tools']) {
+    assert.match(jobBlock(name), /\n    permissions:\n      contents: read\n/);
+  }
+  assert.equal((workflow.match(/^    permissions:\n      contents: read$/gm) ?? []).length, 2);
 });

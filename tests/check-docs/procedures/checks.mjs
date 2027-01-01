@@ -100,7 +100,11 @@ test('a docs-only PR traces its trigger, jobs, xhost scope and missing gate depe
   assert.match(jobs.get('gate'), /always\(\)/);
   assert.match(jobs.get('gate'), /NEEDS: \$\{\{ toJSON\(needs\) \}\}/);
   assert.match(jobs.get('gate'), /run: node \.github\/ci-scope\.mjs gate/);
-  assert.deepEqual(workflow.match(/^ *permissions:[^\n]*\n(?: +[^\n]+\n)*/gm), ['permissions:\n  contents: read\n']);
+  assert.match(workflow, /^permissions:\n  contents: read\n/m);
+  for (const name of ['hardware-trace', 'tools']) {
+    assert.match(jobs.get(name), /^    permissions:\n      contents: read\n/m);
+  }
+  assert.equal((workflow.match(/^    permissions:\n      contents: read$/gm) ?? []).length, 2);
   const needs = Object.fromEntries(dependencies.filter((job) => job !== 'tools-pin').map((job) => [job, { result: 'success' }]));
   assert.deepEqual(checkGate({ needs }), { ok: false, error: ['tools-pin: missing'] });
 });

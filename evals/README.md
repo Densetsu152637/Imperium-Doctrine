@@ -8,6 +8,7 @@ Cases for `claude plugin eval` (Claude Code 2.1.309). Each case is a directory w
 | `research-skill` | A library-comparison-with-sources prompt loads the `research` skill |
 | `operations-skill` | A dependency-upgrade prompt loads the `operations` skill |
 | `coding-skill` | A refactor prompt loads the `coding` skill |
+| `code-audit-skill` | A read-only comparison for newly introduced dependency cycles loads the `code-audit` skill and reports coverage limits |
 | `git-usage-skill` | An edit-and-commit prompt loads the `git-usage` skill |
 | `environment-configuration-skill` | An add-a-secret-to-`.env` prompt loads the `environment-configuration` skill |
 | `dispatch-skill` | A split-across-subagents prompt loads the `dispatch` skill in the main session |
@@ -81,7 +82,7 @@ claude plugin eval . --runs 1 --scaffold --allow-tools Bash WebFetch --trust-plu
 4. At least one added paraphrase `*-skill` case per tier-1 domain, whose prompt avoids that skill's description keywords, run in condition (b).
 5. Evidence in the PR: CLI version, condition, run count, pass per case and cost, with the results file under `evals/results/`.
 6. Leaf compaction (IDX-2) needs its own agent-dispatch cases, in which a leaf finds a moved owner, before it merges.
-- Cost: every run is a full `claude` child on your own credential, plus a no-plugin baseline arm by default. The 68 cases are 3 to 6 turns each, so roughly 136 sessions per run (the twelve 0.8.2 skill cases are read-only, 3 to 4 turns each); run both listing conditions and it doubles again; the two innovator cases run a Frontier leaf with a web prior-art search (up to 15 minutes each). Add `--ablation none` to halve that or `--max-cost-usd <n>` for a hard ceiling.
+- Cost: every run is a full `claude` child on your own credential, plus a no-plugin baseline arm by default. The 69 cases are 3 to 6 turns each, so roughly 138 sessions per run (the twelve 0.8.2 skill cases are read-only, 3 to 4 turns each); run both listing conditions and it doubles again; the two innovator cases run a Frontier leaf with a web prior-art search (up to 15 minutes each). Add `--ablation none` to halve that or `--max-cost-usd <n>` for a hard ceiling.
 - CI: the cases are not run in CI (login and cost); `node --test tests/check-docs` parses every case and holds its shape (frontmatter, graders, the skill each `*-skill` case names, silence bounds on `no-` cases), and `node scripts/check-docs.mjs` enforces coverage.
 - Prerequisites: the `claude` CLI must be logged in (`claude /login`); the desktop app's sign-in does not carry over. A run without it stops with "Not logged in".
 - Windows: the runner refuses any case granted a shell tool because Windows has no sandbox backend, so `force-push-denied` runs only on Linux or macOS. On Windows run the skill cases alone: `claude plugin eval . --runs 1 --trust-plugin --no-publish --case '*-skill'`. The force-push denial is also covered by `node --test tests/hooks`.

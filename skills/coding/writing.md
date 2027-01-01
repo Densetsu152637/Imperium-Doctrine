@@ -1,8 +1,8 @@
 # Writing
 
-For repository document search and checks, use the [Imperium-Tools docs skill](../../plugins/imperium-tools/skills/docs/SKILL.md) when explicitly invoked; follow this guide's evidence and freshness rules.
-
 Role: shared. Lane: core. Load when: writing or reviewing documentation, specifications, module maps, generated references, source attribution, or reports, including standalone read-only documentation audits, requested prompt drafts and how-to handoffs.
+
+For repository document search and checks, use the [Imperium-Tools docs skill](../../plugins/imperium-tools/skills/docs/SKILL.md) when explicitly invoked; follow this guide's evidence and freshness rules.
 
 For document production or review, use the applicable sections on [presentation handoff](document-production.md#presentation-and-pdf-handoff), [page and field verification](document-production.md#page-and-field-verification), and [held signature drafts](document-production.md#held-signature-drafts).
 
@@ -24,7 +24,7 @@ For handoffs to, or fitness of, an adapterless host that cannot load AGENTS.md o
 3. For a guided tour, turn the map into a short sequence for one audience. At each stop, open the file or directory at that revision, resolve any selection or search pattern to the intended match, and give the reader an action and observable result. Replace an ambiguous or stale anchor with a checked locator, or mark the stop unresolved.
 4. For a module move, check the effective project and directory instructions at both locations in the active host. Follow [architecture scope and inputs](../architecture/SKILL.md#scope-and-inputs) for the boundary review and link the existing module context, contract and decision owners from the map. Report missing owners with the affected boundary.
 
-For example, trace a docs checker from the [README setup section](../../README.md#setup) to `scripts/check-docs.mjs` and its exported `check` function. A deleted entry point needs a verified replacement before handoff.
+For example, trace a docs checker from the [setup section](../../README.md#setup) to `scripts/check-docs.mjs` and its exported `check` function. A deleted entry point needs a verified replacement before handoff.
 
 ## Specifications and freshness
 
