@@ -2,6 +2,7 @@ import path from 'node:path';
 import { tokenize } from './lexer.mjs';
 
 const EXTENSIONS = ['', '.js', '.jsx', '.mjs', '.cjs', '.ts', '.tsx', '.mts', '.cts'];
+const JAVASCRIPT_EXTENSIONS = new Set(EXTENSIONS.slice(1));
 const MAX_IMPORT_TOKENS = 256;
 const RESERVED_BINDINGS = new Set(['as', 'async', 'await', 'case', 'catch', 'class', 'const', 'default', 'delete', 'do', 'else', 'export', 'extends', 'false', 'finally', 'for', 'from', 'function', 'if', 'import', 'in', 'instanceof', 'let', 'new', 'null', 'of', 'return', 'static', 'super', 'switch', 'this', 'throw', 'true', 'try', 'typeof', 'var', 'void', 'while', 'with', 'yield']);
 
@@ -109,8 +110,9 @@ function resolveLocal(from, specifier, paths) {
 }
 
 export function buildGraph(files) {
-  const paths = new Set(files.map((file) => file.path)); const edges = []; const unresolved = [];
-  for (const file of files) {
+  const sourceFiles = files.filter((file) => file.language === 'javascript-family' || (file.language === undefined && JAVASCRIPT_EXTENSIONS.has(path.extname(file.path).toLowerCase())));
+  const paths = new Set(sourceFiles.map((file) => file.path)); const edges = []; const unresolved = [];
+  for (const file of sourceFiles) {
     const { tokens, errors } = tokenize(file.source);
     if (errors.length) {
       for (const error of errors) unresolved.push({ path: file.path, kind: 'syntax', line: error.line, reason: error.reason });

@@ -7,7 +7,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { analyzeRoot } from '../../scripts/code-audit/core/audit.mjs';
 import { main as cliMain } from '../../scripts/code-audit/core/cli.mjs';
-import { collectFiles } from '../../scripts/code-audit/core/files.mjs';
+import { collectFiles, SUPPORTED_EXTENSIONS } from '../../scripts/code-audit/core/files.mjs';
 import { buildGraph, compareGraphs } from '../../scripts/code-audit/core/graph.mjs';
 import { capabilityMatrix, defineRulePack, runRules, validateRuleOutcome } from '../../scripts/code-audit/core/registry.mjs';
 
@@ -195,18 +195,18 @@ test('symbolic link audit roots are rejected instead of followed', async (t) => 
   await assert.rejects(() => collectFiles(linked), /symbolic link.*not followed/i);
 }));
 
-test('before comparison is visible and file scanning reports unsupported gaps', async () => withTemp(async (root) => {
+test('before comparison is visible and ambiguous file types remain explicit gaps', async () => withTemp(async (root) => {
   const before = path.join(root, 'before'); const after = path.join(root, 'after');
   await mkdir(before); await mkdir(after);
   await writeFile(path.join(before, 'a.js'), 'export const value = 1;\n');
   await writeFile(path.join(after, 'a.js'), "import './missing.js';\nexport const value = 1;\n");
-  await writeFile(path.join(after, 'ignored.py'), 'print(1)\n');
+  await writeFile(path.join(after, 'ignored.h'), 'int value;\n');
   const report = await analyzeRoot(after, { before });
   assert.equal(report.comparison.beforeFiles, 1);
   assert.equal(report.comparison.added.length, 0);
   assert.ok(report.coverage.unresolved.some((item) => /target was not found/.test(item.reason)));
-  assert.equal(report.coverage.unsupportedFileCounts['.py'], 1);
-  assert.deepEqual(report.coverage.supportedExtensions, ['.js', '.jsx', '.mjs', '.cjs', '.ts', '.tsx', '.mts', '.cts']);
+  assert.equal(report.coverage.unsupportedFileCounts['.h'], 1);
+  assert.deepEqual(report.coverage.supportedExtensions, SUPPORTED_EXTENSIONS);
 }));
 
 test('rule outcomes must point to real files and in-range source lines', () => {

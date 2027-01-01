@@ -1,4 +1,4 @@
-import { collectFiles } from './files.mjs';
+import { collectFiles, SUPPORTED_EXTENSIONS } from './files.mjs';
 import { buildGraph, compareGraphs } from './graph.mjs';
 import { runRules } from './registry.mjs';
 
@@ -29,8 +29,8 @@ export async function analyzeRoot(root, options = {}) {
       abstainingRules: rules.results.filter((result) => !result.applicable).length,
     },
     coverage: {
-      supportedExtensions: ['.js', '.jsx', '.mjs', '.cjs', '.ts', '.tsx', '.mts', '.cts'],
-      languageFamily: 'javascript-family',
+      supportedExtensions: SUPPORTED_EXTENSIONS,
+      languageFamily: 'guide-keyed',
       staticLocalImportEdgesOnly: true,
       unresolved: graph.unresolved,
       scanErrors: scan.errors,
