@@ -4,7 +4,7 @@ Role: root. Lane: core. Load when: you are the top-level root agent, at intake.
 
 ## Root responsibilities
 
-Root remains the task owner and top-level authority. When a request is run as a swarm, route that invocation through exactly one dedicated `doctrine:orchestrator`; it coordinates only the batch and scope root already assigned. It cannot decide owner questions, accept work, integrate changes or publish. Ordinary non-swarm procedures continue through the normal root dispatch path.
+Root remains the task owner and top-level authority. When a request is run as a swarm, root authorizes exactly one dedicated `doctrine:orchestrator`; it returns structured assignments or blockers for only the authorized batch and gains no `Agent` or `Task` privilege. A structured runner executes validated assignments; on a manual host root forwards them to workers. The orchestrator cannot decide owner questions, accept work, integrate changes, publish or recursively dispatch. Ordinary non-swarm procedures continue through the normal root dispatch path.
 
 Load owners by trigger from the [owner index](#owner-index), only the linked section; the intake rows there apply before other work.
 

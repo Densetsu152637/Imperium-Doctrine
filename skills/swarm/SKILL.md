@@ -11,9 +11,9 @@ A swarm runs one task as a scripted fan-out of Doctrine specialists: scout, part
 
 ## Coordinator routing
 
-Every invocation that is actually run as a swarm uses exactly one `doctrine:orchestrator` context, for every supported swarm workflow and mode, including a one-worker swarm and zerg. Start it once at the top-level invocation and reuse it across nested workflow stages. The coordinator plans and tracks the root-assigned batch, worker/task ownership and attempts, and reconciles outcomes. It cannot expand the task, add capabilities or start a recursive swarm. Root keeps permissions, owner decisions, acceptance, integration and publication.
+Root authorizes exactly one `doctrine:orchestrator` context for every declared top-level swarm, for every supported workflow and mode, including a one-worker swarm and zerg. Start it once and reuse it across nested workflow stages. The coordinator returns structured assignments or blockers and tracks task/worker ownership and attempts; it has no `Agent` or `Task` privilege, cannot expand the batch or recursively dispatch, and cannot accept, merge or publish. A structured runner validates and executes assignments. On a manual host root forwards authorized assignments to workers and returns outcomes to the same context. Root keeps permissions, owner decisions, acceptance, integration and publication.
 
-The orchestrator does not consume a worker slot, so worker width and concurrency stay at their existing limits. Its usage counts toward the same total budget and host limits. For a host without workflow automation, root names one driver to run the same bounded coordinator process through handoffs. A normal procedure remains ordinary work unless the user explicitly invokes it as a swarm.
+The orchestrator does not consume a worker slot, so worker width and concurrency stay at their existing limits. Its usage counts toward the same total budget and host limits. A normal procedure remains ordinary work unless the user explicitly invokes it as a swarm.
 
 ## Opt-in
 
