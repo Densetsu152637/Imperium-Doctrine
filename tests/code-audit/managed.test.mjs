@@ -11,9 +11,9 @@ const cases = [
   { guide: 'java', path: 'Sample.java', source: '/* new ObjectInputStream(input); */\nString note = "new ObjectInputStream(input)";\nvar input = new ObjectInputStream(stream);\n', line: 3 },
   { guide: 'kotlin', path: 'Sample.kt', source: '// item!!\nval note = "item!!"\nval value = item!!\n', line: 3 },
   { guide: 'scala', path: 'Sample.scala', source: '// null\nval note = "null"\nval value: String = null\n', line: 3 },
-  { guide: 'groovy', path: 'build.gradle', source: '// tasks.create("fake")\ndef note = "tasks.create(fake)"\ntasks.create("compile")\n', line: 3 },
+  { guide: 'groovy', path: 'build.gradle', source: '// tasks.create("fake")\ndef note = "tasks.create(fake)"\ndef slashy = /tasks.create("fake")/\ndef dollar = $/tasks.create("fake")/$\ntasks.create("compile")\n', line: 5 },
   { guide: 'dart', path: 'sample.dart', source: '// item!.field\nfinal note = "item!.field";\nprint(item!.field);\n', line: 3 },
-  { guide: 'swift', path: 'Sample.swift', source: '// try! load()\nlet note = "try! load()"\nlet value = try! load()\n', line: 3 },
+  { guide: 'swift', path: 'Sample.swift', source: '// try! load()\nlet note = "try! load()"\nlet regex = /try!/\nlet value = try! load()\n', line: 4 },
   { guide: 'objective-c', path: 'Sample.m', source: '// @property (strong) NSString *ignored;\nNSString *note = @"@property (strong) NSString *ignored;";\n@property (nonatomic, strong) NSString *name;\n@property (nonatomic, copy) NSString *label;\n', line: 3 },
   { guide: 'vbnet', path: 'Sample.vb', source: "' Option Strict Off\nDim note = \"Option Strict Off\"\nOption Strict Off\n", line: 3 },
 ];
@@ -97,4 +97,34 @@ test('Gradle-only Groovy rule abstains for ordinary Groovy files', () => {
   const outcome = analyze(rule, file);
   assert.equal(outcome.applicable, false);
   assert.deepEqual(outcome.findings, []);
+});
+
+test('Groovy slashy literals are masked while division and task creation remain distinguishable', () => {
+  const rule = pack.rules.find((candidate) => candidate.guide === 'groovy');
+  const file = { path: 'build.gradle', source: 'def ratio = total / divisor\ndef pattern = /tasks.create(fake)/\ndef template = $/tasks.create(fake)/$\ntasks.create("real")\n', bytes: 122, language: 'groovy' };
+  const outcome = analyze(rule, file);
+  assert.deepEqual(outcome.findings.map(({ line }) => line), [4]);
+  for (const source of ['def pattern = /unterminated', 'def template = $/unterminated']) {
+    const malformed = { path: 'build.gradle', source, bytes: Buffer.byteLength(source), language: 'groovy' };
+    const result = analyze(rule, malformed);
+    assert.equal(result.applicable, false);
+    assert.equal(result.findings.length, 0);
+    assert.equal(result.abstentions.length, 1);
+  }
+});
+
+test('other managed string syntaxes are masked or explicitly abstained', () => {
+  const csharp = pack.rules.find((candidate) => candidate.guide === 'csharp');
+  const rawSource = 'var text = """task.Result""";\n';
+  const raw = analyze(csharp, { path: 'Raw.cs', source: rawSource, bytes: Buffer.byteLength(rawSource), language: 'csharp' });
+  assert.equal(raw.applicable, false);
+  assert.equal(raw.findings.length, 0);
+  assert.equal(raw.abstentions.length, 1);
+
+  const swift = pack.rules.find((candidate) => candidate.guide === 'swift');
+  const extendedSource = 'let regex = #/try!/#\n';
+  const extended = analyze(swift, { path: 'Extended.swift', source: extendedSource, bytes: Buffer.byteLength(extendedSource), language: 'swift' });
+  assert.equal(extended.applicable, false);
+  assert.equal(extended.findings.length, 0);
+  assert.equal(extended.abstentions.length, 1);
 });

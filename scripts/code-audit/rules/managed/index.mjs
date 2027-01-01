@@ -26,11 +26,32 @@ function blankRange(chars, start, end) {
   for (let index = start; index < end; index += 1) if (chars[index] !== '\n' && chars[index] !== '\r') chars[index] = ' ';
 }
 
+function startsGroovySlashy(source, index) {
+  let previous = index - 1;
+  while (previous >= 0 && /\s/.test(source[previous])) previous -= 1;
+  if (previous < 0 || '=([{,:;!&|?~'.includes(source[previous])) return true;
+  return /(?:\breturn|\bthrow|\bcase|\bassert|->|=~)\s*$/.test(source.slice(Math.max(0, index - 24), index));
+}
+
+function startsSwiftRegex(source, index) {
+  let previous = index - 1;
+  while (previous >= 0 && /\s/.test(source[previous])) previous -= 1;
+  return previous < 0 || '=([{,:;!&|?~'.includes(source[previous])
+    || /(?:\breturn|\bthrow|\bcase|\bwhere|->|=~)\s*$/.test(source.slice(Math.max(0, index - 24), index));
+}
+
 function maskSource(source, language) {
   const chars = source.split(''); const errors = [];
   const tripleStrings = ['java', 'kotlin', 'scala', 'groovy', 'dart', 'swift'].includes(language);
   let index = 0;
   while (index < source.length) {
+    if (language === 'swift' && source[index] === '#' && /^#+\//.test(source.slice(index))) return { text: chars.join(''), errors: [{ offset: index, reason: 'Swift extended regex syntax is outside this rule subset.' }] };
+    if (language === 'groovy' && source.startsWith('$/', index)) {
+      const end = source.indexOf('/$', index + 2);
+      if (end < 0) errors.push({ offset: index, reason: 'Unterminated Groovy dollar-slashy string.' });
+      const stop = end < 0 ? source.length : end + 2;
+      blankRange(chars, index, stop); index = stop; continue;
+    }
     if (language === 'swift' && source[index] === '#' && /^#+"/.test(source.slice(index))) return { text: chars.join(''), errors: [{ offset: index, reason: 'Swift raw string syntax is outside this rule subset.' }] };
     if (language === 'dart' && /r["']/.test(source.slice(index, index + 2)) && (index === 0 || !/[\w$]/.test(source[index - 1]))) return { text: chars.join(''), errors: [{ offset: index, reason: 'Dart raw string syntax is outside this rule subset.' }] };
     if ((language === 'vbnet' && source[index] === "'") || source.startsWith('//', index)) {
@@ -48,8 +69,38 @@ function maskSource(source, language) {
       if (depth) errors.push({ offset: start, reason: 'Unterminated block comment.' });
       continue;
     }
+    if (language === 'groovy' && source[index] === '/' && startsGroovySlashy(source, index)) {
+      const start = index; index += 1; let closed = false;
+      while (index < source.length) {
+        if (source[index] === '\\') { index += Math.min(2, source.length - index); continue; }
+        if (source[index] === '/') { index += 1; closed = true; break; }
+        index += 1;
+      }
+      blankRange(chars, start, index);
+      if (!closed) errors.push({ offset: start, reason: 'Unterminated Groovy slashy string.' });
+      continue;
+    }
+    if (language === 'swift' && source[index] === '/' && startsSwiftRegex(source, index)) {
+      const start = index; index += 1; let closed = false;
+      while (index < source.length) {
+        if (source[index] === '\\') { index += Math.min(2, source.length - index); continue; }
+        if (source[index] === '/') { index += 1; closed = true; break; }
+        if (source[index] === '\n') break;
+        index += 1;
+      }
+      blankRange(chars, start, index);
+      if (!closed) errors.push({ offset: start, reason: 'Unterminated Swift regex literal.' });
+      continue;
+    }
     const quote = source[index];
     if (quote !== '"' && quote !== "'") { index += 1; continue; }
+    if (language === 'csharp' && quote === '"') {
+      let quoteCount = 0;
+      while (source[index + quoteCount] === '"') quoteCount += 1;
+      if (quoteCount >= 3) {
+        return { text: chars.join(''), errors: [{ offset: index, reason: 'C# raw string syntax is outside this rule subset.' }] };
+      }
+    }
     const start = index; const triple = tripleStrings && source.startsWith(quote.repeat(3), index); const width = triple ? 3 : 1;
     const verbatim = language === 'csharp' && quote === '"' && source[index - 1] === '@';
     const interpolated = (language === 'csharp' && quote === '"' && /(?:\$|\$@|@\$)$/.test(source.slice(Math.max(0, index - 2), index)))
