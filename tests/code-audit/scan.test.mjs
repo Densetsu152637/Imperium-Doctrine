@@ -30,6 +30,7 @@ async function withTemp(run) {
 
 test('maps every coding guide to a representative source filename deterministically', async () => withTemp(async (root) => {
   for (const [, name] of fixtures) await writeFile(path.join(root, name), "import './target.js';\n");
+  await writeFile(path.join(root, 'Component.jsx'), "import './target.js';\n");
   await writeFile(path.join(root, 'CMakeLists.txt'), 'project(scan)\n');
   await writeFile(path.join(root, 'target.js'), 'export const target = true;\n');
   await writeFile(path.join(root, 'unknown.scan-source'), 'import(runtimeTarget);\n');
@@ -38,11 +39,20 @@ test('maps every coding guide to a representative source filename deterministica
   const second = await collectFiles(root);
   const mapped = new Map(first.files.map((file) => [path.posix.basename(file.path), file.language]));
   for (const [guide, name] of fixtures) assert.equal(mapped.get(name), guide === 'typescript-javascript' || guide === 'react' ? 'javascript-family' : guide, name);
+  assert.equal(mapped.get('Component.jsx'), 'javascript-family');
   assert.equal(mapped.get('cmakelists.txt'), 'build-systems');
   assert.equal(mapped.has('unknown.scan-source'), false);
   assert.deepEqual(first.files.map((file) => file.path), second.files.map((file) => file.path));
   assert.deepEqual(first.unsupportedFileCounts, second.unsupportedFileCounts);
   assert.deepEqual(first.errors, []);
+}));
+
+test('maps the supported HTML and Verilog extension variants', async () => withTemp(async (root) => {
+  for (const name of ['top.v', 'shared.vh', 'top.sv', 'shared.svh', 'page.html', 'page.htm']) await writeFile(path.join(root, name), 'source text\n');
+  const scan = await collectFiles(root);
+  const languages = new Map(scan.files.map((file) => [file.path, file.language]));
+  for (const name of ['top.v', 'shared.vh', 'top.sv', 'shared.svh']) assert.equal(languages.get(name), 'hdl');
+  for (const name of ['page.html', 'page.htm']) assert.equal(languages.get(name), 'html');
 }));
 
 test('ambiguous extensions abstain and are counted without creating graph facts', async () => withTemp(async (root) => {

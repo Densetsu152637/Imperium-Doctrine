@@ -14,11 +14,11 @@ const EXTENSION_LANGUAGES = new Map([
   ['.cu', 'gpu-compute'], ['.cuh', 'gpu-compute'], ['.java', 'java'], ['.jl', 'julia'], ['.kt', 'kotlin'], ['.kts', 'kotlin'],
   ['.lisp', 'lisp-family'], ['.scm', 'lisp-family'], ['.rkt', 'lisp-family'], ['.lua', 'lua'], ['.mlx', 'matlab-octave'], ['.nim', 'nim'], ['.nix', 'nix'],
   ['.mm', 'objective-c'], ['.ml', 'ocaml'], ['.mli', 'ocaml'], ['.pm', 'perl'], ['.php', 'php'], ['.ps1', 'powershell'], ['.psm1', 'powershell'],
-  ['.pro', 'prolog'], ['.py', 'python'], ['.r', 'r'], ['.jsx', 'javascript-family'], ['.tsx', 'javascript-family'], ['.rb', 'ruby'], ['.rs', 'rust'],
+  ['.pro', 'prolog'], ['.py', 'python'], ['.r', 'r'], ['.rb', 'ruby'], ['.rs', 'rust'],
   ['.scala', 'scala'], ['.sc', 'scala'], ['.glsl', 'shaders'], ['.vert', 'shaders'], ['.frag', 'shaders'], ['.geom', 'shaders'], ['.wgsl', 'shaders'], ['.hlsl', 'shaders'], ['.metal', 'shaders'],
   ['.sh', 'shell'], ['.bash', 'shell'], ['.zsh', 'shell'], ['.sol', 'solidity'], ['.sql', 'sql'], ['.swift', 'swift'], ['.tf', 'terraform'], ['.tfvars', 'terraform'],
-  ['.ts', 'javascript-family'], ['.js', 'javascript-family'], ['.mjs', 'javascript-family'], ['.cjs', 'javascript-family'], ['.mts', 'javascript-family'], ['.cts', 'javascript-family'],
   ['.vb', 'vbnet'], ['.wat', 'webassembly'], ['.zig', 'zig'], ['.blood', 'blood'],
+  ['.sv', 'hdl'], ['.v', 'hdl'], ['.vh', 'hdl'], ['.svh', 'hdl'], ['.html', 'html'], ['.htm', 'html'],
 ]);
 const FILENAME_LANGUAGES = new Map([['makefile', 'build-systems'], ['gnumakefile', 'build-systems'], ['cmakelists.txt', 'build-systems']]);
 const AMBIGUOUS_EXTENSIONS = new Set(['.cl', '.h', '.hh', '.hpp', '.hxx', '.m', '.pl']);
@@ -28,7 +28,8 @@ export const SUPPORTED_EXTENSIONS = Object.freeze([...new Set([...JAVASCRIPT_EXT
 
 function languageForFile(name) {
   const filename = name.toLowerCase();
-  return FILENAME_LANGUAGES.get(filename) ?? EXTENSION_LANGUAGES.get(path.extname(filename));
+  const extension = path.extname(filename);
+  return FILENAME_LANGUAGES.get(filename) ?? (JAVASCRIPT_EXTENSIONS.has(extension) ? 'javascript-family' : EXTENSION_LANGUAGES.get(extension));
 }
 
 export async function collectFiles(root, limits = {}) {
