@@ -13,10 +13,16 @@ export default function createRulePack() {
     rules: [{
       id: 'no-console-debug', title: 'Review debug console calls', severity: 'advisory', languages: ['javascript-family'],
       analyze({ files, helpers }) {
-        const findings = []; const abstentions = [];
+        const findings = []; const abstentions = []; const perFileApplicability = [];
         for (const file of files) {
           const syntaxErrors = unsupportedSyntax(file);
-          if (syntaxErrors.length) { abstentions.push({ path: file.path, line: syntaxErrors[0].line, reason: syntaxErrors[0].reason }); continue; }
+          if (syntaxErrors.length) {
+            const reason = syntaxErrors[0].reason;
+            abstentions.push({ path: file.path, line: syntaxErrors[0].line, reason });
+            perFileApplicability.push({ path: file.path, applicable: false, reason: `Abstained: ${reason}` });
+            continue;
+          }
+          perFileApplicability.push({ path: file.path, applicable: true, reason: 'File has lexically valid supported source for token-aware matching.' });
           const tokens = helpers.sourceFacts(file).tokens;
           for (let i = 0; i + 3 < tokens.length; i += 1) {
             if (tokens[i].value !== 'console' || tokens[i + 1].value !== '.' || tokens[i - 1]?.value === '.' || !['log', 'debug', 'info'].includes(tokens[i + 2].value) || tokens[i + 3].value !== '(') continue;
@@ -26,7 +32,8 @@ export default function createRulePack() {
               correction: 'Remove the diagnostic call or route intentional diagnostics through the project logger.' }));
           }
         }
-        return { applicable: true, reason: 'JavaScript-family source was scanned with token-aware matching.', findings, abstentions };
+        const applicable = perFileApplicability.some((item) => item.applicable);
+        return { applicable, reason: applicable ? 'JavaScript-family source was scanned with token-aware matching.' : 'Abstained: no lexically valid supported source was available.', findings, abstentions, perFileApplicability };
       },
     }],
   };

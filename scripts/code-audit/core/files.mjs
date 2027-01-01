@@ -9,7 +9,17 @@ export async function collectFiles(root, limits = {}) {
   const maxFiles = limits.maxFiles ?? 10000;
   const maxFileBytes = limits.maxFileBytes ?? 1024 * 1024;
   const maxTotalBytes = limits.maxTotalBytes ?? 32 * 1024 * 1024;
-  const absoluteRoot = await realpath(root);
+  const requestedRoot = path.resolve(root);
+  const pathRoot = path.parse(requestedRoot).root;
+  let checkedPath = pathRoot;
+  for (const segment of path.relative(pathRoot, requestedRoot).split(path.sep).filter(Boolean)) {
+    checkedPath = path.join(checkedPath, segment);
+    const checkedStat = await lstat(checkedPath);
+    if (checkedStat.isSymbolicLink()) throw new Error('Audit root path contains a symbolic link and it was not followed.');
+  }
+  const rootStat = await lstat(requestedRoot);
+  if (!rootStat.isDirectory()) throw new Error('Audit root is not a directory.');
+  const absoluteRoot = await realpath(requestedRoot);
   const files = []; const errors = []; const unsupportedFileCounts = {}; let totalBytes = 0; let stopped = false;
   async function visit(directory) {
     if (stopped) return;
@@ -20,7 +30,7 @@ export async function collectFiles(root, limits = {}) {
       if (SKIP.has(entry.name)) continue;
       const fullPath = path.join(directory, entry.name);
       const stat = await lstat(fullPath);
-      if (stat.isSymbolicLink()) continue;
+      if (stat.isSymbolicLink()) { errors.push({ path: path.relative(absoluteRoot, fullPath).split(path.sep).join('/'), reason: 'Symbolic link was not followed.' }); continue; }
       if (stat.isDirectory()) { await visit(fullPath); continue; }
       if (!stat.isFile()) continue;
       const extension = path.extname(entry.name).toLowerCase();
