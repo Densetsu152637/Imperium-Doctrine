@@ -3,6 +3,7 @@ export const meta = {
   description: 'Doctrine innovation panel: a small fixed panel of innovators, each leaning in one named direction, then one judge that dedupes, tiers and synthesizes',
   whenToUse: 'An open problem or concept space where breadth of approach matters more than depth: new ideas, designs or research directions.',
   phases: [
+    { title: 'Coordinate', detail: 'root-authorized coordinator assigns available work and closes the invocation' },
     { title: 'Ideate', detail: 'one innovator per lens, each told the other lenses so ideas do not overlap' },
     { title: 'Judge', detail: 'one critic scores, dedupes and tiers every idea and synthesizes the best' },
   ],
@@ -73,7 +74,7 @@ async function coordinatedWave(tasks) {
   const pending = new Map(tasks.map((task) => [task.id, task]))
   const values = new Map()
   while (pending.size) {
-    const candidates = [...pending.values()].map(({ id, prompt, options }) => ({ id, label: options.label, role: options.agentType, phase: options.phase, brief: prompt, agentType: options.agentType, isolation: options.isolation }))
+    const candidates = [...pending.values()].map(({ id, prompt, options }) => ({ id, label: options.label, role: options.agentType, phase: options.phase, brief: prompt, isolation: options.isolation }))
     const plan = planning.then(async () => {
       const response = await agent(
         `Coordinate the ${meta.name} workflow for this invocation. Problem: ${a.problem || ''}. Context: ${a.context || ''}. Assign only declared available work, in a useful order. Do not invent work, widen permissions, start nested swarms, or authorize edits, commits, pushes, merges or CI. Report a blocker when work cannot proceed. Candidates:\n${JSON.stringify(candidates)}`,
@@ -90,7 +91,7 @@ async function coordinatedWave(tasks) {
     })
     planning = plan.then(() => undefined, () => undefined)
     const assigned = await plan
-    const results = await parallel(assigned.map((task) => () => agent(task.prompt, { ...task.options, coordination: { event: 'work', id: task.id } })))
+    const results = await parallel(assigned.map((task) => () => agent(task.prompt, { ...task.options, model: task.options.model, coordination: { event: 'work', id: task.id } })))
     assigned.forEach((task, index) => { values.set(task.id, results[index]); pending.delete(task.id) })
   }
   return tasks.map((task) => values.get(task.id))

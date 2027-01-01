@@ -3,6 +3,7 @@ export const meta = {
   description: 'Doctrine swarm review: partition repos by reading budget, critics per partition and auditors on security boundaries, two-lens verification, completeness critic, PR-sized fix nodes',
   whenToUse: 'A whole-repo or multi-repo code review or audit too large for one reviewer; pass partitions or let a scout compute them.',
   phases: [
+    { title: 'Coordinate', detail: 'root-authorized coordinator assigns available work and closes the invocation' },
     { title: 'Scout', detail: 'one explorer per repo without given partitions: size the code and cut partitions by reading budget' },
     { title: 'Review', detail: 'one critic per partition; an auditor too on security boundaries' },
     { title: 'Verify', detail: 'two independent lenses per partition batch; arbiter on disagreement' },
@@ -72,7 +73,7 @@ async function coordinatedWave(tasks) {
   const pending = new Map(tasks.map((task) => [task.id, task]))
   const values = new Map()
   while (pending.size) {
-    const candidates = [...pending.values()].map(({ id, prompt, options }) => ({ id, label: options.label, role: options.agentType, phase: options.phase, brief: prompt, agentType: options.agentType, isolation: options.isolation }))
+    const candidates = [...pending.values()].map(({ id, prompt, options }) => ({ id, label: options.label, role: options.agentType, phase: options.phase, brief: prompt, isolation: options.isolation }))
     const plan = planning.then(async () => {
       const response = await agent(
         `Coordinate this swarm review. Repositories: ${JSON.stringify(listedRepos)}. Tier: ${TIER}; partition reading budget: ${BUDGET}. Extra rules: ${input.rules || ''}. Assign only declared available review work; do not invent tasks, widen permissions or start nested swarms. Report blockers. Candidates:\n${JSON.stringify(candidates)}`,
@@ -89,7 +90,7 @@ async function coordinatedWave(tasks) {
     })
     planning = plan.then(() => undefined, () => undefined)
     const assigned = await plan
-    const results = await parallel(assigned.map((task) => () => agent(task.prompt, { ...task.options, coordination: { event: 'work', id: task.id } })))
+    const results = await parallel(assigned.map((task) => () => agent(task.prompt, { ...task.options, model: task.options.model, coordination: { event: 'work', id: task.id } })))
     assigned.forEach((task, index) => { values.set(task.id, results[index]); pending.delete(task.id) })
   }
   return tasks.map((task) => values.get(task.id))
