@@ -1,17 +1,16 @@
 #!/usr/bin/env node
-// Doctrine's pinned copy of the tools whose source is the public repository Imperium-Tools. Fix a tool there, release
-// it, then update the copy here; do not edit the copied files.
+// Doctrine's script mirror is pinned to the embedded tool source. Check it offline; do not edit copied files here.
 //
 //   node scripts/tools-sync.mjs                      check the copy against scripts/imperium-tools.lock.json (no network)
-//   node scripts/tools-sync.mjs --verify             also compare the copy and the lock with the tag (needs network)
-//   node scripts/tools-sync.mjs --version <x.y.z>    copy that release and rewrite the lock
+//   node scripts/tools-sync.mjs --verify             verify the mirror against embedded source (offline)
+//   node scripts/tools-sync.mjs --version <x.y.z>    legacy migration: copy a release and rewrite the lock (network)
 //   --root <dir>                                     the checkout to work on; by default the one holding this script
 //
 // Exit 0: passed or updated; 1: the copy, the lock or the source disagree, or the source cannot be read; 2: usage.
 // CI also runs this file as it is on the base branch, so it imports nothing but Node.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,20 +21,25 @@ const SCHEMA = 'imperium-tools-lock/1';
 const REMOTE = `https://github.com/${REPOSITORY}.git`;
 const SOURCE = 'plugins/imperium-tools/tools';
 const DESTINATION = 'scripts';
+const EMBEDDED_COMMIT = 'f28cd97865683a2a0c4beed99ca8246bafaecb0a';
+const EMBEDDED_VERSION = '0.5.1';
 /** What is copied, relative to `SOURCE` and `DESTINATION`. A directory is copied whole and may hold nothing else. */
 const HISTORICAL_COPY = Object.freeze({
   files: Object.freeze(['plan.mjs', 'usage-report.mjs', 'changelog-assemble.mjs']),
   directories: Object.freeze(['plan', 'changelog-assemble']),
 });
-const EXPANDED_TOOLS = Object.freeze(['context', 'retire', 'fresh-base', 'merge-train', 'publish-check']);
+const EXPANDED_TOOLS = Object.freeze([
+  'context', 'retire', 'fresh-base', 'merge-train', 'publish-check', 'code-find', 'docs', 'merge-check', 'hw_trace',
+]);
 const EXPANDED_COPY = Object.freeze({
   files: Object.freeze([...HISTORICAL_COPY.files, ...EXPANDED_TOOLS.map((name) => name + '.mjs'), 'find-program.mjs']),
   directories: Object.freeze([...HISTORICAL_COPY.directories, ...EXPANDED_TOOLS, 'lib']),
 });
-const FIX = `Change this in ${REPOSITORY}, release it, then run node scripts/tools-sync.mjs --version <x.y.z>.`;
+const FIX = 'Update the mirror from the verified embedded source and lock together.';
 const VERSION = /^\d+\.\d+\.\d+$/;
 const COMMIT = /^[0-9a-f]{40}$/;
 const HASH = /^[0-9a-f]{64}$/;
+const FILE_MODES = new Set(['100644', '100755']);
 
 const ok = (value) => ({ ok: true, value });
 const fail = (...error) => ({ ok: false, error });
@@ -75,7 +79,9 @@ const sourceOf = (destination) => `${SOURCE}${destination.slice(DESTINATION.leng
 const entryErrors = ([path, entry], scope) => {
   if (!isCopiedPath(path, scope)) return [`${LOCK}: ${path} is not a copied path`];
   if (entry?.source !== sourceOf(path)) return [`${LOCK}: ${path} must have the source ${sourceOf(path)}`];
-  return HASH.test(entry.sha256) ? [] : [`${LOCK}: ${path} has no SHA-256`];
+  if (!HASH.test(entry.sha256)) return [`${LOCK}: ${path} has no SHA-256`];
+  if (!FILE_MODES.has(entry.mode)) return [`${LOCK}: ${path} has no supported source mode`];
+  return [];
 };
 
 /**
@@ -115,10 +121,16 @@ export const checkCopy = (root) => {
   const lock = readLock(root);
   if (!lock.ok) return lock;
   const { files, version } = lock.value;
-  const errors = Object.entries(files).flatMap(([path, { sha256 }]) => {
-    const read = attempt(path, () => readFileSync(join(root, path)));
+  const errors = Object.entries(files).flatMap(([path, { sha256, mode }]) => {
+    const read = attempt(path, () => {
+      const stat = lstatSync(join(root, path));
+      if (!stat.isFile()) throw new Error('not a regular file');
+      return { bytes: readFileSync(join(root, path)), executable: Boolean(stat.mode & 0o111) };
+    });
     if (!read.ok) return [`${path}: missing. ${FIX}`];
-    return hashOf(read.value) === sha256 ? [] : [`${path}: differs from the lock. ${FIX}`];
+    const fileMode = read.value.executable ? '100755' : '100644';
+    if (fileMode !== mode) return [`${path}: mode differs from the lock. ${FIX}`];
+    return hashOf(read.value.bytes) === sha256 ? [] : [`${path}: differs from the lock. ${FIX}`];
   });
   const extra = scopeForVersion(version).directories
     .flatMap((name) => filesUnder(root, `${DESTINATION}/${name}`))
@@ -172,26 +184,37 @@ const withRelease = (version, scope, remote, use) => {
 };
 
 const lockEntries = (files) =>
-  Object.fromEntries(files.map(({ path, source, bytes }) => [path, { source, sha256: hashOf(bytes) }]));
+  Object.fromEntries(files.map(({ path, source, bytes, mode = '100644' }) => [path, { source, mode, sha256: hashOf(bytes) }]));
 
 /**
  * Check the copy under `root` and compare its lock with the tagged release on `remote`'s main branch.
  * Return the lock on success or a failure Result if either check fails.
  */
-export const verifyCopy = (root, { remote = REMOTE } = {}) => {
+export const verifyCopy = (root) => {
   const local = checkCopy(root);
   if (!local.ok) return local;
   const lock = local.value;
-  const compared = withRelease(lock.version, scopeForVersion(lock.version), remote, ({ commit, files }) => {
-    if (commit !== lock.commit) return [`v${lock.version} is ${commit}, but the lock names ${lock.commit}`];
-    const expected = lockEntries(files);
-    const paths = new Set([...Object.keys(expected), ...Object.keys(lock.files)]);
-    return [...paths]
-      .filter((path) => expected[path]?.sha256 !== lock.files[path]?.sha256)
-      .map((path) => `${path}: differs from v${lock.version}. ${FIX}`);
+  if (lock.version !== EMBEDDED_VERSION) return fail(`${LOCK}: version must be ${EMBEDDED_VERSION} for the embedded source`);
+  if (lock.commit !== EMBEDDED_COMMIT) return fail(`${LOCK}: commit must be the verified embedded source ${EMBEDDED_COMMIT}`);
+  const expectedPaths = Object.keys(lock.files).map(sourceOf);
+  const sourceFiles = filesUnder(root, SOURCE).filter((path) => !path.endsWith('/'));
+  const missing = expectedPaths.filter((path) => !sourceFiles.includes(path))
+    .map((path) => `${path}: missing embedded source`);
+  const extras = sourceFiles.filter((path) => !expectedPaths.includes(path))
+    .map((path) => `${path}: embedded source is not in the mirror lock`);
+  const differences = Object.entries(lock.files).flatMap(([path, entry]) => {
+    const source = sourceOf(path);
+    const read = attempt(source, () => {
+      const stat = lstatSync(join(root, source));
+      if (!stat.isFile()) throw new Error('not a regular file');
+      return { bytes: readFileSync(join(root, source)), executable: Boolean(stat.mode & 0o111) };
+    });
+    if (!read.ok) return [`${source}: cannot read embedded source`];
+    const mode = read.value.executable ? '100755' : '100644';
+    if (mode !== entry.mode) return [`${source}: mode differs from the lock`];
+    return hashOf(read.value.bytes) === entry.sha256 ? [] : [`${source}: differs from the lock`];
   });
-  if (!compared.ok) return compared;
-  return compared.value.length ? fail(...compared.value) : ok(lock);
+  return missing.length || extras.length || differences.length ? fail(...missing, ...extras, ...differences) : ok(lock);
 };
 
 /**
@@ -240,7 +263,9 @@ const MODES = {
 export const main = (argv) => {
   const options = parseArgs(argv);
   if (!options.ok) return { code: 2, out: options.error.join('\n') };
-  const result = MODES[options.value.mode](options.value);
+  const result = options.value.mode === 'verify'
+    ? verifyCopy(options.value.root)
+    : MODES[options.value.mode](options.value);
   if (!result.ok) return { code: 1, out: result.error.join('\n') };
   const { version, commit, files } = result.value;
   return { code: 0, out: `tools-sync ${options.value.mode}: ${Object.keys(files).length} files of ${REPOSITORY} v${version} (${commit})` };
