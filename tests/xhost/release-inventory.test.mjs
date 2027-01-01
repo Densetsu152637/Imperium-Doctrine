@@ -27,6 +27,8 @@ const EVERYDAY_GUIDES = ['skills/everyday-tasks/files.md', 'skills/everyday-task
 const CONFLICT_RULE = 'scripts/check-docs/conflicts.mjs';
 const CLAUDE_ONLY_CHECK_SCRIPTS = ['scripts/check-blood-examples.mjs'];
 const RUNNER_CHECK_SCRIPTS = ['scripts/check-docs/workflow-effects.mjs'];
+const ORCHESTRATOR_PROFILE_PATHS = ['agents/orchestrator.md', 'profiles/README.md', 'workflows/AGENTS.orchestrator.md'];
+const RUNNER_PACKAGE_PATHS = ['scripts/workflows/orchestrator.mjs'];
 const CODE_AUDIT_PATHS = [
   'scripts/code-audit.mjs',
   'scripts/code-audit/README.md',
@@ -286,7 +288,7 @@ function selectedAdditionsByHost() {
       file === 'scripts/pursue-checkin.mjs' || file === 'scripts/pursue-ledger.mjs' ||
       file === 'skills/pursue/check-in.md' || file === 'skills/pursue/pool-keeper.md' ||
       file === 'skills/pursue/ci-backlog.md' || file === 'scripts/pursue/ledger-seed.mjs' ||
-      file.startsWith('scripts/pursue/check-in/') || file === 'workflows/security-assess.js' ||
+      file.startsWith('scripts/pursue/check-in/') || file === 'workflows/security-assess.js' || ORCHESTRATOR_PROFILE_PATHS.includes(file) || (runnerPack && RUNNER_PACKAGE_PATHS.includes(file)) ||
       file.startsWith('orchestrations/security-assess/') || (file === 'scripts/pursue/ledger.mjs' && host.id !== 'claude-code') ||
       file.startsWith('scripts/plan/view/') || file === 'scripts/plan/reach.mjs' || file === 'scripts/plan/repos.mjs' ||
       (host.id === 'claude-code' && CODE_AUDIT_PATHS.includes(file)) || file === CODE_AUDIT_SKILL ||
@@ -316,7 +318,10 @@ test('the reviewed adjustment matches the actual added paths selected for every 
   const additions = selectedAdditionsByHost();
   for (const host of Object.keys(HOST_COUNTS)) {
     const runnerPack = host === 'codex' || host === 'antigravity';
-    assert.equal(additions[host].length, { 'claude-code': 232, codex: 184, antigravity: 183, generic: 179 }[host], host);
+    assert.equal(additions[host].length, { 'claude-code': 235, codex: 188, antigravity: 187, generic: 182 }[host], host);
+    assert.deepEqual(ORCHESTRATOR_PROFILE_PATHS.filter((file) => !additions[host].includes(file)), [], `${host} coordinator profile and docs`);
+    assert.deepEqual(RUNNER_PACKAGE_PATHS.filter((file) => additions[host].includes(file)),
+      runnerPack ? RUNNER_PACKAGE_PATHS : [], `${host} coordinator runner dependency`);
     assert.deepEqual(CODE_AUDIT_PATHS.filter((file) => additions[host].includes(file)),
       host === 'claude-code' ? CODE_AUDIT_PATHS : [], `${host} code-audit files`);
     assert.equal(additions[host].includes(CODE_AUDIT_SKILL), true, `${host} code-audit skill`);
@@ -372,6 +377,28 @@ test('the reviewed adjustment matches the actual added paths selected for every 
   }
   const result = run(inventories(t, { additions }));
   assert.equal(result.code, 0, result.out);
+});
+
+test('the coordinator profile, docs, and runner dependency are required at their package boundaries', (t) => {
+  const baseline = selectedAdditionsByHost();
+  const required = Object.keys(HOST_COUNTS).flatMap((host) => ORCHESTRATOR_PROFILE_PATHS.map((file) => [host, file]));
+  required.push(['codex', RUNNER_PACKAGE_PATHS[0]], ['antigravity', RUNNER_PACKAGE_PATHS[0]]);
+  for (const [host, missing] of required) {
+    const additions = Object.fromEntries(Object.entries(baseline).map(([id, files]) => [id, [...files]]));
+    additions[host] = additions[host].filter((file) => file !== missing);
+    const result = run(inventories(t, { additions }));
+    assert.equal(result.code, 1, `${host} ${missing}`);
+    assert.ok(result.out.includes(`error: ${host}: missing ${missing}\n`), result.out);
+  }
+
+  const additions = Object.fromEntries(Object.entries(baseline).map(([id, files]) => [id, [...files]]));
+  const renamed = 'agents/coordinator.md';
+  additions.codex = additions.codex.filter((file) => file !== ORCHESTRATOR_PROFILE_PATHS[0]);
+  additions.codex.push(renamed);
+  const result = run(inventories(t, { additions }));
+  assert.equal(result.code, 1);
+  assert.ok(result.out.includes(`error: codex: missing ${ORCHESTRATOR_PROFILE_PATHS[0]}\n`), result.out);
+  assert.ok(result.out.includes(`error: codex: unexpected ${renamed}\n`), result.out);
 });
 
 test('the reviewed adjustment reports a missing Pursue runtime file in one host', (t) => {
