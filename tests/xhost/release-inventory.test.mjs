@@ -28,7 +28,6 @@ const CONFLICT_RULE = 'scripts/check-docs/conflicts.mjs';
 const CLAUDE_ONLY_CHECK_SCRIPTS = ['scripts/check-blood-examples.mjs'];
 const RUNNER_CHECK_SCRIPTS = ['scripts/check-docs/workflow-effects.mjs'];
 const CODE_AUDIT_PATHS = [
-  'scripts/code-audit.mjs',
   'scripts/code-audit/README.md',
   'scripts/code-audit/core/audit.mjs',
   'scripts/code-audit/core/cli.mjs',
@@ -47,7 +46,8 @@ const CODE_AUDIT_PATHS = [
   'scripts/code-audit/rules/web/index.mjs',
   'scripts/code-audit/structure/index.mjs',
 ];
-const TRAIN_VERSION_PATHS = ['scripts/train-version.mjs', 'skills/operations/train-version.md'];
+const CLAUDE_TRAIN_VERSION_PATHS = ['scripts/train-version.mjs'];
+const TRAIN_VERSION_GUIDE = 'skills/operations/train-version.md';
 const ASSET_DESIGN_ENTRY = 'skills/asset-design/SKILL.md';
 const ASSET_DESIGN_PATHS = [
   ASSET_DESIGN_ENTRY,
@@ -247,7 +247,8 @@ function selectedAdditionsByHost() {
       file.startsWith('scripts/pursue/check-in/') || file === 'workflows/security-assess.js' ||
       file.startsWith('orchestrations/security-assess/') || (file === 'scripts/pursue/ledger.mjs' && host.id !== 'claude-code') ||
       file.startsWith('scripts/plan/view/') || file === 'scripts/plan/reach.mjs' || file === 'scripts/plan/repos.mjs' ||
-      CODE_AUDIT_PATHS.includes(file) || TRAIN_VERSION_PATHS.includes(file) ||
+      (host.id === 'claude-code' && CODE_AUDIT_PATHS.includes(file)) ||
+      (host.id === 'claude-code' && CLAUDE_TRAIN_VERSION_PATHS.includes(file)) || file === TRAIN_VERSION_GUIDE ||
       POLICY_PATHS.includes(file) || PURSUE_TIMEOUT_PATHS.includes(file) || TOOLS_COPY_PATHS.includes(file) || file === 'scripts/tools-sync/README.md' || file === 'scripts/merge-train/README.md' ||
       (file === CONNECTOR_GUIDE && host.id !== 'claude-code') ||
       file === 'guides/plan-claim.md' || file === 'scripts/hooks/plan-guard.mjs' || file === 'scripts/hooks/model-reason.mjs' || file === 'hooks/model-reason.md' ||
@@ -272,9 +273,12 @@ test('the reviewed adjustment matches the actual added paths selected for every 
   const additions = selectedAdditionsByHost();
   for (const host of Object.keys(HOST_COUNTS)) {
     const runnerPack = host === 'codex' || host === 'antigravity';
-    assert.equal(additions[host].length, { 'claude-code': 230, codex: 201, antigravity: 200, generic: 196 }[host], host);
-    assert.deepEqual(CODE_AUDIT_PATHS.filter((file) => !additions[host].includes(file)), [], `${host} code-audit files`);
-    assert.deepEqual(TRAIN_VERSION_PATHS.filter((file) => !additions[host].includes(file)), [], `${host} train-version files`);
+    assert.equal(additions[host].length, { 'claude-code': 229, codex: 182, antigravity: 181, generic: 177 }[host], host);
+    assert.deepEqual(CODE_AUDIT_PATHS.filter((file) => additions[host].includes(file)),
+      host === 'claude-code' ? CODE_AUDIT_PATHS : [], `${host} code-audit files`);
+    assert.deepEqual(CLAUDE_TRAIN_VERSION_PATHS.filter((file) => additions[host].includes(file)),
+      host === 'claude-code' ? CLAUDE_TRAIN_VERSION_PATHS : [], `${host} train-version script`);
+    assert.ok(additions[host].includes(TRAIN_VERSION_GUIDE), `${host} train-version guide`);
     assert.equal(additions[host].filter((file) => file.startsWith('scripts/ledger/queue/')).length, 8, host);
     assert.ok(additions[host].includes('scripts/ledger/queue/split.mjs'), host);
     assert.equal(additions[host].includes(QUEUE_HOOK), ['claude-code', 'codex'].includes(host), host);
