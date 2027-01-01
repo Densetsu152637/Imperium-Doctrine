@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { run } from '../../.github/release-inventory.mjs';
+import { NAMESPACED_PLUGIN_FILES, run } from '../../.github/release-inventory.mjs';
 import { runnerFiles } from '../../scripts/hosts/adapters/runner.mjs';
 import { skillStubs } from '../../scripts/hosts/adapters/skill-stubs.mjs';
 import { selectFiles } from '../../scripts/hosts/lib/pack.mjs';
@@ -101,6 +101,25 @@ function inventories(t, { rename = false, additions = {} } = {}) {
   return [reviewed, candidate];
 }
 
+function pluginInventory(t, { omit = [], renamed = [] } = {}) {
+  const root = mkdtempSync(join(tmpdir(), 'doctrine-plugin-inventory-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const omitted = new Set(omit);
+  const renames = new Map(renamed);
+  for (const file of NAMESPACED_PLUGIN_FILES) {
+    if (omitted.has(file) || renames.has(file)) continue;
+    const target = join(root, file);
+    mkdirSync(join(target, '..'), { recursive: true });
+    writeFileSync(target, 'fixture');
+  }
+  for (const [, replacement] of renames) {
+    const target = join(root, replacement);
+    mkdirSync(join(target, '..'), { recursive: true });
+    writeFileSync(target, 'fixture');
+  }
+  return root;
+}
+
 test('accepts the same locked paths with different content hashes across all hosts', (t) => {
   assert.equal(run(inventories(t), {}).code, 0);
 });
@@ -109,6 +128,25 @@ test('rejects a same-count file replacement and reports both paths', (t) => {
   const result = run(inventories(t, { rename: true }), {});
   assert.equal(result.code, 1);
   assert.equal(result.out, `error: codex: missing ${ORIGINAL}\nerror: codex: unexpected ${REPLACEMENT}\n`);
+});
+
+test('checks namespaced Tools and CAS payloads independently from host locks', (t) => {
+  const result = run([...inventories(t), '--plugins', pluginInventory(t)]);
+  assert.equal(result.code, 0, result.out);
+  assert.match(result.out, /namespaced plugins/);
+});
+
+test('namespaced plugin inventory rejects missing and renamed entries', (t) => {
+  const missing = 'plugins/imperium-cas/tools/cas.mjs';
+  const renamed = 'plugins/imperium-tools/tools/plan.mjs';
+  const replacement = 'plugins/imperium-tools/tools/plan-renamed.mjs';
+  const result = run([...inventories(t), '--plugins', pluginInventory(t, {
+    omit: [missing],
+    renamed: [[renamed, replacement]],
+  })]);
+  assert.equal(result.code, 1);
+  assert.equal(result.out,
+    `error: namespaced plugin: missing ${missing}\nerror: namespaced plugin: missing ${renamed}\nerror: namespaced plugin: unexpected ${replacement}\n`);
 });
 
 test('accepts only the reviewed host adjustment and detects stale adjustments', (t) => {
