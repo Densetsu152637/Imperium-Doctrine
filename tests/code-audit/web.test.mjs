@@ -41,3 +41,28 @@ test('React rule abstains on a JavaScript-family file outside JSX and TSX paths'
   validateRuleOutcome(pack.id, rule.id, outcome, files, rule.languages);
   assert.equal(outcome.applicable, false); assert.equal(outcome.findings.length, 0);
 });
+
+test('SQL and GDScript comments do not make valid literals look malformed', () => {
+  for (const [guide, file] of [
+    ['sql', { path: 'db/comment.sql', source: "-- owner's note\nSELECT * FROM accounts;", language: 'sql' }],
+    ['godot-scene', { path: 'game/comment.gd', source: "# owner's subscription\nsignal.connect(_on_signal)", language: 'godot-scene' }],
+  ]) {
+    const rule = ruleFor(guide); const files = [{ ...file, bytes: Buffer.byteLength(file.source) }];
+    const outcome = rule.analyze({ files, graph: { edges: [] }, helpers: {}, options: {} });
+    validateRuleOutcome(pack.id, rule.id, outcome, files, rule.languages);
+    assert.equal(outcome.abstentions.length, 0); assert.equal(outcome.findings.length, 1);
+  }
+});
+
+test('Godot disconnect must match the connected signal owner and callable', () => {
+  const rule = ruleFor('godot-scene');
+  for (const source of [
+    'EventBus.ready.connect(_on_ready)\nOtherBus.ready.disconnect(_on_ready)',
+    'EventBus.ready.connect(_on_ready)\nEventBus.ready.disconnect(_on_other)',
+  ]) {
+    const files = [{ path: 'game/mismatched.gd', source, bytes: Buffer.byteLength(source), language: 'godot-scene' }];
+    const outcome = rule.analyze({ files, graph: { edges: [] }, helpers: {}, options: {} });
+    validateRuleOutcome(pack.id, rule.id, outcome, files, rule.languages);
+    assert.equal(outcome.findings.length, 1); assert.match(outcome.findings[0].reason, /without a matching disconnect/);
+  }
+});
