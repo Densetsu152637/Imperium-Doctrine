@@ -62,6 +62,7 @@ export function hasProposal(name, pulls) {
 }
 
 function plan(name, pin) {
+  if (name === 'tools') run(process.execPath, 'scripts/tools-sync.mjs', '--verify');
   const heads = run('gh', 'api', '--paginate', 'repos/' + REPO + '/pulls?state=open&per_page=100', '--jq', '.[] | {head:{ref:.head.ref,repo:{full_name:.head.repo.full_name}}} | @json');
   const pulls = heads ? heads.split('\n').map((line) => JSON.parse(line)) : [];
   if (hasProposal(name, pulls)) return console.log('A proposal is already open for ' + name);
