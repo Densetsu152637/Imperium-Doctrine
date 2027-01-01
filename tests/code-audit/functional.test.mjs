@@ -75,6 +75,33 @@ test('OCaml abstains when a quoted string delimiter is not closed', () => {
   assert.match(result.abstentions[0].reason, /Unterminated OCaml quoted string/);
 });
 
+test('Clojure reports an unqualified core call only when its binding is clear', () => {
+  const rule = pack.rules.find((candidate) => candidate.guide === 'clojure');
+  const run = (path, source) => {
+    const files = [file(path, source, 'clojure')];
+    const result = rule.analyze({ files, graph: { edges: [] }, helpers: {}, options: {} });
+    validateRuleOutcome(pack.id, rule.id, result, files, rule.languages);
+    return result;
+  };
+  const ordinary = run('src/ordinary.clj', '(read-string input)');
+  assert.equal(ordinary.findings.length, 1);
+  assert.equal(ordinary.findings[0].line, 1);
+  const edn = run('src/edn.clj', '(clojure.edn/read-string input)');
+  assert.deepEqual(edn.findings, []);
+  const shadowed = run('src/shadowed.clj', '(defn read-string [input] input)\n(read-string input)');
+  assert.equal(shadowed.applicable, false);
+  assert.deepEqual(shadowed.findings, []);
+  assert.match(shadowed.abstentions[0].reason, /binding is ambiguous/);
+  const malformed = run('src/malformed.clj', '(read-string input');
+  assert.equal(malformed.applicable, false);
+  assert.deepEqual(malformed.findings, []);
+  assert.match(malformed.abstentions[0].reason, /Unclosed Clojure delimiter/);
+  const mismatched = run('src/mismatched.clj', '(read-string input]');
+  assert.equal(mismatched.applicable, false);
+  assert.deepEqual(mismatched.findings, []);
+  assert.match(mismatched.abstentions[0].reason, /Mismatched Clojure delimiter/);
+});
+
 test('BEAM dialect and Lisp-family checks stay within their declared source forms', () => {
   const beamRule = pack.rules.find((rule) => rule.guide === 'beam');
   const beamFiles = [file('src/module.erl', '% list_to_atom(x)\nvalue = list_to_atom(Input).', 'beam')];

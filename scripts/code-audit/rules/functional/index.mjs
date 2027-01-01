@@ -4,7 +4,7 @@ const GUIDES = [
   { slug: 'ocaml', id: 'avoid-obj-magic', title: 'Review OCaml type-system escape', heading: 'Safety', expression: /\bObj\s*\.\s*magic\b/g, reason: 'Obj.magic bypasses OCaml type checking.', correction: 'Represent the case with a variant, result, or a typed module boundary.' },
   { slug: 'elm', id: 'remove-elm-debug', title: 'Review Elm debug calls', heading: 'Safety', expression: /\bDebug\s*\.\s*(?:log|todo|toString)\b/g, reason: 'An Elm Debug function remains in source and blocks optimized production builds.', correction: 'Remove the debug call or replace it with normal application behavior.' },
   { slug: 'beam', id: 'review-unsafe-term-conversion', title: 'Review unsafe BEAM conversions', heading: 'Safety', expression: /\b(?:String\s*\.\s*to_atom|list_to_atom|binary_to_term)\s*\(/g, reason: 'A BEAM conversion can create atoms from input or decode an external term.', correction: 'Keep untrusted values as strings, use existing atoms, and decode external terms only with an explicit safe option.' },
-  { slug: 'clojure', id: 'avoid-code-reading-api', title: 'Review Clojure code-reading API', heading: 'Safety', expression: /\bclojure\s*\.\s*core\s*\/\s*read-string\s*\(/g, reason: 'clojure.core/read-string can read forms as code.', correction: 'Use clojure.edn/read-string when the input is data.' },
+  { slug: 'clojure', id: 'avoid-code-reading-api', title: 'Review Clojure code-reading API', heading: 'Safety', scope: 'Reports qualified clojure.core calls and unqualified calls only when no other read-string binding or reference appears in the same file; namespace bindings across files are not modeled.', expression: /\(\s*clojure\s*\.\s*core\s*\/\s*read-string\b/g, reason: 'clojure.core/read-string can read forms as code.', correction: 'Use clojure.edn/read-string when the input is data.' },
   { slug: 'lisp-family', id: 'review-reader-evaluation', title: 'Review Lisp reader evaluation', heading: 'Safety', expression: /#\./g, reason: 'The Common Lisp reader-evaluation marker can execute a form while reading.', correction: 'Remove reader evaluation from source or disable *read-eval* when reading untrusted input.' },
   { slug: 'prolog', id: 'review-dynamic-database-updates', title: 'Review Prolog dynamic updates', heading: 'Safety', expression: /\b(?:assert|asserta|assertz|retract|retractall)\s*\(/g, reason: 'A dynamic database update introduces hidden shared program state.', correction: 'Pass state as predicate arguments where practical, and isolate intentional database updates.' },
 ];
@@ -115,6 +115,12 @@ function maskSource(source, slug, path) {
         continue;
       }
     }
+    if (slug === 'clojure' && source[index] === '\\') {
+      blank(index); index += 1;
+      if (index < source.length) { blank(index); index += 1; }
+      while (index < source.length && !/[\s()[\]{};"']/.test(source[index])) { blank(index); index += 1; }
+      continue;
+    }
     const quote = source[index];
     if (slug === 'clojure' && quote === "'" && (index === 0 || /[\s([{,]/.test(source[index - 1]) || source[index - 1] === '#')) {
       const quoted = maskClojureQuotedForm(source, index, blank);
@@ -135,12 +141,36 @@ function maskSource(source, slug, path) {
     }
     index += 1;
   }
+  if (slug === 'clojure') {
+    const stack = [];
+    const closingFor = { '(': ')', '[': ']', '{': '}' };
+    for (let offset = 0; offset < visible.length; offset += 1) {
+      const current = visible[offset];
+      if (Object.hasOwn(closingFor, current)) stack.push({ expected: closingFor[current], offset });
+      else if ([')', ']', '}'].includes(current)) {
+        if (stack.at(-1)?.expected !== current) errors.push({ offset, reason: 'Mismatched Clojure delimiter; guide check abstained.' });
+        else stack.pop();
+      }
+    }
+    for (const delimiter of stack) errors.push({ offset: delimiter.offset, reason: 'Unclosed Clojure delimiter; guide check abstained.' });
+  }
   return { code: visible.join(''), errors };
 }
 function lineAt(source, offset) { let line = 1; for (let index = 0; index < offset; index += 1) if (source[index] === '\n') line += 1; return line; }
+function clojureUnqualifiedCalls(code) {
+  const calls = [...code.matchAll(/\(\s*read-string\b/g)].map((match) => ({ index: match.index + match[0].indexOf('read-string'), ruleId: 'avoid-code-reading-api', text: 'read-string' }));
+  if (!calls.length) return { calls, ambiguous: false };
+  const callOffsets = new Set(calls.map(({ index }) => index));
+  const ambiguous = [...code.matchAll(/\bread-string\b/g)].some((match) => {
+    const before = code[match.index - 1] ?? '';
+    const after = code[match.index + match[0].length] ?? '';
+    return before !== '/' && before !== '.' && after !== '/' && !callOffsets.has(match.index);
+  });
+  return { calls, ambiguous };
+}
 function matchesFor(rule, code, path) {
   if (rule.slug === 'lisp-family' && !['lisp', 'lsp', 'cl'].includes(path.toLowerCase().split('.').at(-1))) return [];
-  return [...code.matchAll(rule.expression)].filter((match) => {
+  const matches = [...code.matchAll(rule.expression)].filter((match) => {
     if (rule.slug !== 'beam' || !match[0].startsWith('binary_to_term')) return true;
     const open = code.indexOf('(', match.index);
     let depth = 0;
@@ -151,6 +181,8 @@ function matchesFor(rule, code, path) {
     }
     return true;
   });
+  if (rule.slug === 'clojure') matches.push(...clojureUnqualifiedCalls(code).calls);
+  return matches;
 }
 function outcomeFor(rule, { files }) {
   const findings = []; const abstentions = [];
@@ -161,15 +193,19 @@ function outcomeFor(rule, { files }) {
       for (const error of masked.errors) abstentions.push({ path: file.path, line: lineAt(file.source, error.offset), reason: error.reason });
       return { path: file.path, applicable: false, reason: 'Abstained because comments or literals could not be bounded safely.' };
     }
+    if (rule.slug === 'clojure' && clojureUnqualifiedCalls(masked.code).ambiguous) {
+      abstentions.push({ path: file.path, reason: 'Unqualified read-string binding is ambiguous because the name is declared or referenced elsewhere in this file.' });
+      return { path: file.path, applicable: false, reason: 'Abstained because an unqualified Clojure read-string call may be shadowed or rebound.' };
+    }
     for (const match of matchesFor(rule, masked.code, file.path)) findings.push({ ruleId: rule.id, path: file.path, line: lineAt(file.source, match.index),
-      reason: rule.reason, evidence: `Recognized a guide-specific token pattern in lexically visible ${rule.slug} source; comments and quoted literals are excluded.`, correction: rule.correction });
+      reason: rule.reason, evidence: `Recognized a guide-specific token pattern in lexically visible ${rule.slug} source; comments and quoted literals are excluded.${rule.scope ? ` ${rule.scope}` : ''}`, correction: rule.correction });
     return { path: file.path, applicable: true, reason: 'Lexically bounded source for the declared guide language was checked.' };
   });
   const applicable = perFileApplicability.some((item) => item.applicable);
   return { applicable, reason: applicable ? 'Guide-specific lexical check completed for supported source records.' : 'Abstained: no supported, lexically bounded source record was available.', findings, abstentions, perFileApplicability };
 }
 export default function createRulePack() {
-  const rules = GUIDES.map((guide) => ({ id: guide.id, title: guide.title, severity: 'advisory', guide: guide.slug, reference: guide.heading,
+  const rules = GUIDES.map((guide) => ({ id: guide.id, title: guide.title, severity: 'advisory', guide: guide.slug, reference: guide.heading, ...(guide.scope ? { scope: guide.scope } : {}),
     languages: [guide.slug], analyze(context) { return outcomeFor(guide, context); } }));
   return { id: 'guide-functional', version: '1.0.0', title: 'Functional language guides', capabilities: makeCapabilities('functional-language'), rules };
 }
