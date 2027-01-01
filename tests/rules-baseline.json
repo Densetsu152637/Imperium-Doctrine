@@ -4,7 +4,7 @@
   "rules": [
     {
       "file": "AGENTS.md",
-      "text": "Root is the top-level conversation agent and the only coordinator."
+      "text": "Root is the top-level conversation agent and retains task authority, acceptance and integration. Root authorizes exactly one bounded `orchestrator` per declared swarm invocation; its structured assignments confer no `Agent` or `Task` privilege and do not transfer root authority."
     },
     {
       "file": "AGENTS.md",
@@ -288,7 +288,7 @@
     },
     {
       "file": "guides/peer-messaging.md",
-      "text": "Root stays the only coordinator: peers share information and agree details inside their assigned scope; root alone assigns, widens, accepts and decides."
+      "text": "A swarm has one bounded `orchestrator` for its invocation; workers and peers cannot coordinate a second swarm. Root stays the top-level authority and alone widens scope, makes owner decisions, accepts, integrates or publishes. Peers share information and settle details inside their assigned scope."
     },
     {
       "file": "guides/peer-messaging.md",
@@ -724,7 +724,7 @@
     },
     {
       "file": "hosts/claude-code.md",
-      "text": "The workflow uses one: only root dispatches, and leaves never call Agent."
+      "text": "Root starts one `Agent` with `subagent_type: \"doctrine:orchestrator\"` per swarm. The orchestrator may coordinate and assign only workers authorized in the root brief, then returns a structured assignment batch to root. In this manual host, the orchestrator has no direct `Agent` or `Task` access: root forwards each worker brief and reconciles returns. Ordinary leaves also have no direct `Agent` or `Task` access."
     },
     {
       "file": "hosts/claude-code.md",
@@ -2652,7 +2652,7 @@
     },
     {
       "file": "skills/dispatch/SKILL.md",
-      "text": "Root is the only coordinator."
+      "text": "- Root remains the top-level authority and explicitly authorizes one `doctrine:orchestrator` context for each declared top-level swarm, regardless of workflow type or worker count. The orchestrator returns structured assignments or a blocker for only the root-authorized batch; it has no `Agent` or `Task` privilege and cannot expand scope, start recursive dispatch, decide owner questions, accept work, merge or publish. Nested stages reuse the same context; ordinary procedures stay on the normal path unless explicitly run as a swarm. User no-subagent instructions and host limits take precedence; disclose affected work.\n- Ordinary workers are not coordinators; the one root-authorized orchestrator is the bounded coordination exception for a declared swarm. Workers that share an interface, files or a review loop may message peers under [peer messaging](../../guides/peer-messaging.md), but cannot start other workers or swarms. With a structured runner, the runner validates and executes the orchestrator\u0027s offered assignments. On a manual host, root forwards authorized assignments to workers and returns their outcomes to the same coordinator context. Root retains permission decisions, owner decisions, acceptance, merges and user communication."
     },
     {
       "file": "skills/dispatch/SKILL.md",
@@ -4680,7 +4680,7 @@
     },
     {
       "file": "workflows/AGENTS.leaf.md",
-      "text": "Execute the assigned goal for root, the only coordinator, without root or dispatch duties."
+      "text": "Execute the assigned goal for root without root duties. Ordinary leaves do not coordinate or dispatch work and never spawn agents."
     },
     {
       "file": "workflows/AGENTS.leaf.md",
