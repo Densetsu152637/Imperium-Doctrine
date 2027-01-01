@@ -96,6 +96,59 @@ test('Make clean targets are checked separately from CMake and ignore declared p
   assert.equal(clean.findings.length, 0);
 });
 
+test('multiline comments hide Nix, shader, and CUDA rule patterns without hiding later code', () => {
+  const scenarios = [
+    { guide: 'nix', path: 'flake.nix', source: '/*\nwith pkgs;\n*/\nwith pkgs;\n', expectedLine: 4 },
+    { guide: 'shaders', path: 'main.wgsl', source: '/*\nlet n = normalize(v);\n*/\nlet n = normalize(v);\n', expectedLine: 4 },
+    { guide: 'gpu-compute', path: 'kernel.cu', source: '/*\nrun<<<grid, block>>>(data);\n*/\nrun<<<grid, block>>>(data);\n', expectedLine: 4 },
+  ];
+  for (const scenario of scenarios) {
+    const rule = ruleFor(scenario.guide);
+    const file = fileFor(scenario.guide, scenario.path, scenario.source);
+    const outcome = run(rule, [file]);
+    validateRuleOutcome(pack.id, rule.id, outcome, [file], rule.languages);
+    assert.equal(outcome.findings.length, 1);
+    assert.equal(outcome.findings[0].line, scenario.expectedLine);
+  }
+});
+
+test('block-commented HDL directives do not suppress a missing directive finding', () => {
+  const rule = ruleFor('hdl');
+  const commented = fileFor('hdl', 'top.sv', '/*\n`default_nettype none\n*/\nmodule top;\nendmodule\n');
+  const missing = run(rule, [commented]);
+  validateRuleOutcome(pack.id, rule.id, missing, [commented], rule.languages);
+  assert.equal(missing.findings.length, 1);
+
+  const active = fileFor('hdl', 'top.sv', '/*\n`default_nettype wire\n*/\n`default_nettype none\nmodule top;\nendmodule\n');
+  const present = run(rule, [active]);
+  validateRuleOutcome(pack.id, rule.id, present, [active], rule.languages);
+  assert.equal(present.findings.length, 0);
+});
+
+test('Nix indented strings, CMake bracket comments, and Terraform block comments stay masked', () => {
+  const nixRule = ruleFor('nix');
+  const nixFile = fileFor('nix', 'flake.nix', "''\nwith pkgs;\n''\nwith pkgs;\n");
+  const nix = run(nixRule, [nixFile]);
+  validateRuleOutcome(pack.id, nixRule.id, nix, [nixFile], nixRule.languages);
+  assert.equal(nix.findings.length, 1);
+  assert.equal(nix.findings[0].line, 4);
+
+  const cmakeRule = ruleFor('build-systems');
+  const cmakeFile = fileFor('build-systems', 'CMakeLists.txt', '#[=[\ninclude_directories(fake)\n]=]\ninclude_directories(real)\n');
+  const cmake = run(cmakeRule, [cmakeFile]);
+  validateRuleOutcome(pack.id, cmakeRule.id, cmake, [cmakeFile], cmakeRule.languages);
+  assert.equal(cmake.findings.length, 1);
+  assert.equal(cmake.findings[0].line, 4);
+
+  const terraformRule = ruleFor('terraform');
+  const terraformSource = '/*\nmodule "fake" {\n  source = "https://example.invalid/fake.git"\n}\n*/\nmodule "real" {\n  source = "https://example.invalid/real.git"\n}\n';
+  const terraformFile = fileFor('terraform', 'main.tf', terraformSource);
+  const terraform = run(terraformRule, [terraformFile]);
+  validateRuleOutcome(pack.id, terraformRule.id, terraform, [terraformFile], terraformRule.languages);
+  assert.equal(terraform.findings.length, 1);
+  assert.equal(terraform.findings[0].line, 7);
+});
+
 test('mixed guide and unsupported inputs preserve one applicability row per file', () => {
   const rule = ruleFor('nix');
   const files = [fileFor('nix', 'flake.nix', 'with pkgs;\n'), fileFor('python', 'script.py', 'with pkgs;\n')];

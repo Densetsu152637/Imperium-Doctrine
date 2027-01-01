@@ -83,14 +83,91 @@ const EXTENSIONS = {
   'gpu-compute': /\.(?:cu|cuh)$/i,
 };
 
-function commentLine(line, guide) {
-  const text = line.trimStart();
-  if (['build-systems', 'config-formats', 'nix', 'terraform'].includes(guide)) return text.startsWith('#');
-  return text.startsWith('//') || text.startsWith('/*') || text.startsWith('*');
-}
+function sourceLines(source, guide) {
+  const lines = [];
+  let line = '';
+  let blockDepth = 0;
+  let blockEnd = '*/';
+  let quote = '';
+  let nixIndentedString = false;
+  let escaped = false;
+  const masksStrings = guide !== 'terraform';
+  const quoteKinds = guide === 'hdl' ? ['"'] : ['"', "'"];
+  const hashComments = ['build-systems', 'config-formats', 'nix', 'terraform'].includes(guide);
 
-function withoutQuotedText(line) {
-  return line.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, '').replace(/\/\*.*?\*\//g, '').replace(/\/\/.*$/, '');
+  for (let index = 0; index < source.length; index += 1) {
+    const char = source[index];
+    const next = source[index + 1];
+    if (char === '\r') continue;
+    if (char === '\n') {
+      lines.push(line);
+      line = '';
+      continue;
+    }
+    if (blockDepth > 0) {
+      if (char === '/' && next === '*') {
+        if (guide === 'nix') blockDepth += 1;
+        index += 1;
+      } else if (source.startsWith(blockEnd, index)) {
+        blockDepth -= 1;
+        index += blockEnd.length - 1;
+      }
+      line += ' ';
+      continue;
+    }
+    if (nixIndentedString) {
+      if (char === "'" && next === "'") {
+        nixIndentedString = false;
+        index += 1;
+      }
+      line += ' ';
+      continue;
+    }
+    if (quote) {
+      if (escaped) escaped = false;
+      else if (char === '\\') escaped = true;
+      else if (char === quote) quote = '';
+      line += masksStrings ? ' ' : char;
+      continue;
+    }
+    if (quoteKinds.includes(char)) {
+      if (guide === 'nix' && char === "'" && next === "'") {
+        nixIndentedString = true;
+        index += 1;
+        line += ' ';
+        continue;
+      }
+      quote = char;
+      line += masksStrings ? ' ' : char;
+      continue;
+    }
+    if (char === '/' && next === '*') {
+      blockDepth = 1;
+      blockEnd = '*/';
+      index += 1;
+      line += ' ';
+      continue;
+    }
+    const cmakeBracketComment = guide === 'build-systems' && source[index] === '#' ? source.slice(index, index + 32).match(/^#\[(=*)\[/) : null;
+    if (cmakeBracketComment) {
+      blockDepth = 1;
+      blockEnd = `]${cmakeBracketComment[1]}]`;
+      index += cmakeBracketComment[0].length - 1;
+      line += ' ';
+      continue;
+    }
+    if ((hashComments && char === '#') || ((guide === 'terraform' || !hashComments) && char === '/' && next === '/')) {
+      while (index < source.length && source[index] !== '\n') index += 1;
+      if (source[index] === '\n') {
+        lines.push(line);
+        line = '';
+      }
+      continue;
+    }
+    line += char;
+  }
+  if (line.length > 0 || source.endsWith('\n')) lines.push(line);
+  return lines;
 }
 
 function analyzeGuide({ files }, spec) {
@@ -100,18 +177,18 @@ function analyzeGuide({ files }, spec) {
     if (file.language !== spec.language || !EXTENSIONS[spec.guide].test(file.path)) {
       return { path: file.path, applicable: false, reason: `Path or language is outside the supported ${spec.guide} subset.` };
     }
-    const lines = file.source.split(/\r?\n/);
+    const lines = sourceLines(file.source, spec.guide);
     if (spec.guide === 'terraform' && lines.some((line) => /^\s*source\s*=\s*(?!")/.test(line))) {
       abstentions.push({ path: file.path, reason: 'Abstained: computed module source expressions are not interpreted.' });
       return { path: file.path, applicable: false, reason: 'Abstained on a computed source expression outside the bounded pattern.' };
     }
     if (spec.guide === 'hdl') {
-      const directive = lines.findIndex((line) => /^\s*`default_nettype\s+none\b/.test(line) && !commentLine(line, spec.guide));
+      const directive = lines.findIndex((line) => /^\s*`default_nettype\s+none\b/.test(line));
       if (directive < 0) findings.push(finding({ ruleId: spec.id, path: file.path, line: 1, reason: spec.reason, evidence: spec.evidence, correction: spec.correction }));
     } else {
       if (spec.guide === 'build-systems' && /(?:^|\/)(?:Makefile|GNUmakefile)$/i.test(file.path)) {
-        const cleanIndex = lines.findIndex((line) => /^\s*clean\s*:(?:\s|$)/.test(line) && !commentLine(line, spec.guide));
-        const hasPhony = lines.some((line) => /^\s*\.PHONY\s*:\s*.*\bclean\b/.test(line) && !commentLine(line, spec.guide));
+        const cleanIndex = lines.findIndex((line) => /^\s*clean\s*:(?:\s|$)/.test(line));
+        const hasPhony = lines.some((line) => /^\s*\.PHONY\s*:\s*.*\bclean\b/.test(line));
         if (cleanIndex >= 0 && !hasPhony) findings.push(finding({ ruleId: spec.id, path: file.path, line: cleanIndex + 1, reason: 'A clean target is not declared phony and may be skipped when a file named clean exists.', evidence: 'A clean: target is present with no .PHONY: clean declaration.', correction: 'Add .PHONY: clean if clean does not represent a file target.' }));
         return { path: file.path, applicable: true, reason: 'Inspected the Make clean target convention.' };
       }
@@ -119,7 +196,6 @@ function analyzeGuide({ files }, spec) {
       let moduleHasSource = false;
       for (let index = 0; index < lines.length; index += 1) {
         const line = lines[index];
-        if (commentLine(line, spec.guide)) continue;
         if (spec.guide === 'terraform') {
           if (/^\s*module\s+"[^"\n]+"\s*\{/.test(line)) { inModule = true; moduleHasSource = false; }
           if (inModule && spec.pattern.test(line)) {
@@ -129,10 +205,9 @@ function analyzeGuide({ files }, spec) {
           if (inModule && /^\s*\}/.test(line)) { inModule = false; moduleHasSource = false; }
           continue;
         }
-        const candidate = ['shaders', 'gpu-compute'].includes(spec.guide) ? withoutQuotedText(line) : line;
-        if (spec.pattern?.test(candidate)) {
-          if (spec.guide === 'shaders' && /\b(?:length|dot)\s*\(/.test(lines.slice(Math.max(0, index - 2), index).map(withoutQuotedText).join('\n'))) continue;
-          if (spec.guide === 'gpu-compute' && lines.slice(index + 1, index + 5).map(withoutQuotedText).some((next) => /\bcudaGetLastError\s*\(/.test(next))) continue;
+        if (spec.pattern?.test(line)) {
+          if (spec.guide === 'shaders' && /\b(?:length|dot)\s*\(/.test(lines.slice(Math.max(0, index - 2), index).join('\n'))) continue;
+          if (spec.guide === 'gpu-compute' && lines.slice(index + 1, index + 5).some((next) => /\bcudaGetLastError\s*\(/.test(next))) continue;
           findings.push(finding({ ruleId: spec.id, path: file.path, line: index + 1, reason: spec.reason, evidence: spec.evidence, correction: spec.correction }));
         }
       }
