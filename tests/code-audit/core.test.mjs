@@ -8,7 +8,7 @@ import { analyzeRoot } from '../../scripts/code-audit/core/audit.mjs';
 import { main as cliMain } from '../../scripts/code-audit/core/cli.mjs';
 import { collectFiles } from '../../scripts/code-audit/core/files.mjs';
 import { buildGraph, compareGraphs } from '../../scripts/code-audit/core/graph.mjs';
-import { capabilityMatrix, defineRulePack, rulePacks, runRules, validateRuleOutcome } from '../../scripts/code-audit/core/registry.mjs';
+import { capabilityMatrix, defineRulePack, runRules, validateRuleOutcome } from '../../scripts/code-audit/core/registry.mjs';
 
 const cli = path.resolve('scripts/code-audit.mjs');
 
@@ -32,21 +32,20 @@ test('CLI version, JSON schema, and repeated output are stable', async () => wit
   assert.equal(report.toolVersion, '1.0.0');
   assert.equal(report.summary.filesScanned, 2);
   assert.equal(report.summary.verifiedEdges, 1);
-  assert.equal(report.findings[0].ruleId, 'standards/no-console-debug');
-  assert.match(report.findings[0].reason, /console\.log/);
-  assert.equal('source' in report.findings[0], false);
+  const standardFinding = report.findings.find((item) => item.ruleId === 'standards/no-console-debug');
+  assert.ok(standardFinding);
+  assert.match(standardFinding.reason, /console\.log/);
+  assert.equal('source' in standardFinding, false);
 }));
 
 test('the shipped pack declares capability applicability and executable rules', () => {
-  assert.equal(rulePacks.length, 1);
-  assert.deepEqual(capabilityMatrix().map((pack) => pack.id), ['standards']);
-  for (const pack of capabilityMatrix()) {
-    for (const capability of ['class', 'interface', 'inheritance', 'standards', 'dependencies']) {
-      assert.ok(pack.capabilities[capability].status);
-      assert.ok(pack.capabilities[capability].reason.length > 0);
-    }
-    assert.ok(pack.rules.length > 0);
+  const standards = capabilityMatrix().find((pack) => pack.id === 'standards');
+  assert.ok(standards, 'the standards pack is required; additive packs are allowed');
+  for (const capability of ['class', 'interface', 'inheritance', 'standards', 'dependencies']) {
+    assert.ok(standards.capabilities[capability].status);
+    assert.ok(standards.capabilities[capability].reason.length > 0);
   }
+  assert.ok(standards.rules.some((rule) => rule.id === 'no-console-debug'));
   assert.throws(() => defineRulePack(() => ({ id: undefined, version: '1.0.0', title: 'bad', capabilities: {}, rules: [] })), /Invalid rule pack descriptor/);
   assert.throws(() => defineRulePack(() => ({ id: 'bad', version: '1.0.0', title: 'bad', capabilities: Object.fromEntries(['class', 'interface', 'inheritance', 'standards', 'dependencies'].map((key) => [key, { status: 'not-applicable', reason: 'n/a' }])), rules: [{ id: 'bad-rule', title: 'bad', severity: 'advisory', languages: [undefined], analyze() {} }] })), /invalid rule descriptor/);
 });
@@ -57,26 +56,30 @@ test('standards rule reports source location, ignores close negatives, and absta
     { path: 'near-miss.js', source: 'console.log = customLogger;\nconst name = console.info;\n', language: 'javascript-family' },
     { path: 'malformed.js', source: "console.log('open);\n", language: 'javascript-family' },
     { path: 'regex.js', source: 'const pattern = /console.log(fake)/;\n', language: 'javascript-family' },
+    { path: 'quoted-property.js', source: "'console'.log('literal');\n\"console\".log('literal');\n", language: 'javascript-family' },
     { path: 'unclosed-call.js', source: 'console.log(\n', language: 'javascript-family' },
+    { path: 'other-language.py', source: 'console.log("not JavaScript")\n', language: 'python' },
   ];
   const result = await runRules({ files, graph: buildGraph(files) });
-  const standard = result.results.find((item) => item.ruleId === 'no-console-debug');
-  assert.equal(result.findings.length, 1);
-  assert.equal(result.findings[0].path, 'positive.js');
-  assert.equal(result.findings[0].line, 3);
-  assert.match(result.findings[0].reason, /console\.log/);
+  const standard = result.results.find((item) => item.packId === 'standards' && item.ruleId === 'no-console-debug');
+  assert.equal(standard.findings.length, 1);
+  const standardFinding = standard.findings[0];
+  assert.equal(standardFinding.path, 'positive.js');
+  assert.equal(standardFinding.line, 3);
+  assert.match(standardFinding.reason, /console\.log/);
   assert.equal(standard.applicable, true);
   assert.equal(standard.abstentions[0].path, 'malformed.js');
   assert.equal(standard.abstentions[0].line, 1);
   assert.match(standard.abstentions[0].reason, /Unterminated string/);
   assert.equal(standard.perFileApplicability.find((item) => item.path === 'regex.js').applicable, true);
+  assert.equal(standard.perFileApplicability.find((item) => item.path === 'other-language.py').applicable, false);
   assert.equal(standard.perFileApplicability.find((item) => item.path === 'unclosed-call.js').applicable, false);
 });
 
 test('all malformed supported files make the standards rule abstain as not applicable', async () => {
   const files = [{ path: 'broken.js', source: 'console.log(\n', language: 'javascript-family' }];
   const result = await runRules({ files, graph: buildGraph(files) });
-  const standard = result.results[0];
+  const standard = result.results.find((item) => item.packId === 'standards');
   assert.equal(standard.applicable, false);
   assert.equal(standard.perFileApplicability[0].applicable, false);
   assert.equal(standard.findings.length, 0);
@@ -103,7 +106,7 @@ test('verified imports produce before/after edge and cycle evidence', () => {
 
 test('graph parser ignores keyword strings and value declarations and abstains on unsupported or malformed imports', () => {
   const graph = buildGraph([
-    { path: 'a.js', source: "const keyword = 'import';\nconst target = './b.js';\nexport const value = './b.js';\nconst object = { import: './b.js' };\nobj.import('./b.js');\nimport('./b.js', { with: { type: 'json' } });\nimport packageName from 'private-package-key';\n" },
+    { path: 'a.js', source: "const keyword = 'import';\nconst target = './b.js';\nexport const value = './b.js';\nexport const from = './b.js';\nexport { value };\nconst object = { import: './b.js' };\nobj.import('./b.js');\nimport('./b.js', { with: { type: 'json' } });\nimport packageName from 'private-package-key';\n" },
     { path: 'broken.js', source: "import './b.js';\nconsole.log(\n" },
     { path: 'b.js', source: 'export const value = true;\n' },
   ]);
@@ -112,6 +115,17 @@ test('graph parser ignores keyword strings and value declarations and abstains o
   assert.ok(graph.unresolved.some((item) => item.kind === 'bare-import'));
   assert.ok(graph.unresolved.some((item) => item.kind === 'syntax'));
   assert.ok(graph.unresolved.every((item) => !('specifier' in item)));
+  assert.equal(graph.unresolved.some((item) => item.kind === 'static-import' && item.path === 'a.js'), false);
+  const quotedPunctuation = buildGraph([
+    { path: 'a.js', source: "const s = '{';\nimport './b.js';\n" },
+    { path: 'b.js', source: "const s = '}';\nexport const value = true;\n" },
+  ]);
+  assert.deepEqual(quotedPunctuation.edges.map((edge) => [edge.from, edge.to]), [['a.js', 'b.js']]);
+  const quotedBraceInClause = buildGraph([
+    { path: 'a.js', source: "const s = '}';\nimport { value } from './b.js';\n" },
+    { path: 'b.js', source: 'export const value = true;\n' },
+  ]);
+  assert.deepEqual(quotedBraceInClause.edges.map((edge) => [edge.from, edge.to]), [['a.js', 'b.js']]);
 });
 
 test('large named imports resolve within the parser bound', () => {
@@ -197,9 +211,12 @@ test('before comparison is visible and file scanning reports unsupported gaps', 
 test('rule outcomes must point to real files and in-range source lines', () => {
   const files = [{ path: 'a.js', source: 'one\ntwo\n', language: 'javascript-family' }];
   const base = { applicable: true, reason: 'checked', perFileApplicability: [{ path: 'a.js', applicable: true, reason: 'supported' }], findings: [], abstentions: [] };
-  assert.throws(() => validateRuleOutcome('p', 'r', { ...base, findings: [{ path: 'missing.js', line: 1, reason: 'x', evidence: 'y' }] }, files), /outside source bounds/);
-  assert.throws(() => validateRuleOutcome('p', 'r', { ...base, findings: [{ path: 'a.js', line: 3, reason: 'x', evidence: 'y' }] }, files), /outside source bounds/);
-  assert.throws(() => validateRuleOutcome('p', 'r', { ...base, perFileApplicability: [] }, files), /omitted per-file applicability/);
+  assert.throws(() => validateRuleOutcome('p', 'r', { ...base, findings: [{ path: 'missing.js', line: 1, reason: 'x', evidence: 'y' }] }, files, ['javascript-family']), /source bounds/);
+  assert.throws(() => validateRuleOutcome('p', 'r', { ...base, findings: [{ path: 'a.js', line: 3, reason: 'x', evidence: 'y' }] }, files, ['javascript-family']), /source bounds/);
+  assert.throws(() => validateRuleOutcome('p', 'r', { ...base, perFileApplicability: [] }, files, ['javascript-family']), /omitted per-file applicability/);
+  const python = [{ path: 'p.py', source: 'print(1)\n', language: 'python' }];
+  const invalidPythonFinding = { ...base, perFileApplicability: [{ path: 'p.py', applicable: false, reason: 'unsupported language' }], applicable: false, findings: [{ path: 'p.py', line: 1, reason: 'x', evidence: 'y' }] };
+  assert.throws(() => validateRuleOutcome('p', 'r', invalidPythonFinding, python, ['javascript-family']), /applicable source bounds/);
 });
 
 test('--before without an operand returns a visible argument error', async () => {

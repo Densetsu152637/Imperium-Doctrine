@@ -15,6 +15,10 @@ export default function createRulePack() {
       analyze({ files, helpers }) {
         const findings = []; const abstentions = []; const perFileApplicability = [];
         for (const file of files) {
+          if (!['javascript-family'].includes(file.language)) {
+            perFileApplicability.push({ path: file.path, applicable: false, reason: `Language ${file.language ?? 'unknown'} is outside this rule's declared languages.` });
+            continue;
+          }
           const syntaxErrors = unsupportedSyntax(file);
           if (syntaxErrors.length) {
             const reason = syntaxErrors[0].reason;
@@ -25,7 +29,7 @@ export default function createRulePack() {
           perFileApplicability.push({ path: file.path, applicable: true, reason: 'File has lexically valid supported source for token-aware matching.' });
           const tokens = helpers.sourceFacts(file).tokens;
           for (let i = 0; i + 3 < tokens.length; i += 1) {
-            if (tokens[i].value !== 'console' || tokens[i + 1].value !== '.' || tokens[i - 1]?.value === '.' || !['log', 'debug', 'info'].includes(tokens[i + 2].value) || tokens[i + 3].value !== '(') continue;
+            if (tokens[i].type !== 'identifier' || tokens[i].value !== 'console' || tokens[i + 1].type !== 'punctuation' || tokens[i + 1].value !== '.' || (tokens[i - 1]?.type === 'punctuation' && tokens[i - 1].value === '.') || tokens[i + 2].type !== 'identifier' || !['log', 'debug', 'info'].includes(tokens[i + 2].value) || tokens[i + 3].type !== 'punctuation' || tokens[i + 3].value !== '(') continue;
             findings.push(finding({ ruleId: 'no-console-debug', path: file.path, line: tokens[i].line,
               reason: `Debug-level console.${tokens[i + 2].value} call remains in source.`,
               evidence: 'Recognized token sequence console.<log|debug|info>(; strings and comments are excluded.',

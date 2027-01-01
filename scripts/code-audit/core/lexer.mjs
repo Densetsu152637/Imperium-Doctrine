@@ -29,15 +29,22 @@ export function tokenize(source) {
       continue;
     }
     if (ch === '"' || ch === "'") {
-      const quote = ch; i += 1; let value = ''; let closed = false;
+      const quote = ch; i += 1; let value = ''; let closed = false; let unescapedLineTerminator = false;
       while (i < source.length) {
         const current = source[i++];
-        if (current === '\n') { line += 1; errors.push({ line: tokenLine, reason: 'Unescaped line terminator in string literal.' }); }
-        if (current === '\\' && i < source.length) { value += source[i++]; continue; }
+        if (current === '\n') { line += 1; unescapedLineTerminator = true; }
+        if (current === '\\' && i < source.length) {
+          const escaped = source[i++];
+          if (escaped === '\n') line += 1;
+          else if (escaped === '\r') { if (source[i] === '\n') i += 1; line += 1; }
+          else value += escaped;
+          continue;
+        }
         if (current === quote) { closed = true; break; }
         value += current;
       }
       if (!closed) errors.push({ line: tokenLine, reason: 'Unterminated string literal.' });
+      else if (unescapedLineTerminator) errors.push({ line: tokenLine, reason: 'Unescaped line terminator in string literal.' });
       push('string', value, start, tokenLine); continue;
     }
     if (ch === '`') {

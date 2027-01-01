@@ -42,13 +42,14 @@ function sourceLineCount(source) {
   return source.endsWith('\n') || source.endsWith('\r') ? lines - 1 : lines;
 }
 
-export function validateRuleOutcome(packId, ruleId, outcome, files) {
+export function validateRuleOutcome(packId, ruleId, outcome, files, languages = []) {
   if (!outcome || typeof outcome.applicable !== 'boolean' || typeof outcome.reason !== 'string' || !outcome.reason.trim() || !Array.isArray(outcome.findings) || !Array.isArray(outcome.perFileApplicability) || !Array.isArray(outcome.abstentions ?? [])) throw new TypeError(`Rule ${packId}/${ruleId} returned an invalid result.`);
   const fileMap = new Map(files.map((file) => [file.path, file]));
   const seen = new Set();
   for (const item of outcome.perFileApplicability) {
     const file = item && fileMap.get(item.path);
     if (!file || seen.has(item.path) || typeof item.applicable !== 'boolean' || typeof item.reason !== 'string' || !item.reason.trim()) throw new TypeError(`Rule ${packId}/${ruleId} returned invalid per-file applicability.`);
+    if (item.applicable && !languages.includes(file.language)) throw new TypeError(`Rule ${packId}/${ruleId} applied to an undeclared language.`);
     seen.add(item.path);
   }
   if (seen.size !== fileMap.size) throw new TypeError(`Rule ${packId}/${ruleId} omitted per-file applicability.`);
@@ -56,7 +57,7 @@ export function validateRuleOutcome(packId, ruleId, outcome, files) {
   for (const item of outcome.findings) {
     const file = item && fileMap.get(item.path);
     const lineCount = file ? sourceLineCount(file.source) : 0;
-    if (!file || !safePath(item.path) || !Number.isSafeInteger(item.line) || item.line < 1 || item.line > lineCount || typeof item.reason !== 'string' || !item.reason.trim() || typeof item.evidence !== 'string' || !item.evidence.trim() || (item.correction !== undefined && typeof item.correction !== 'string')) throw new TypeError(`Rule ${packId}/${ruleId} returned a finding outside source bounds or without evidence.`);
+    if (!file || !safePath(item.path) || !languages.includes(file.language) || !outcome.perFileApplicability.some((row) => row.path === item.path && row.applicable) || !Number.isSafeInteger(item.line) || item.line < 1 || item.line > lineCount || typeof item.reason !== 'string' || !item.reason.trim() || typeof item.evidence !== 'string' || !item.evidence.trim() || (item.correction !== undefined && typeof item.correction !== 'string')) throw new TypeError(`Rule ${packId}/${ruleId} returned a finding outside applicable source bounds or without evidence.`);
   }
   for (const item of outcome.abstentions ?? []) {
     const file = item && fileMap.get(item.path);
@@ -69,7 +70,7 @@ export async function runRules({ files, graph, options = {} }) {
   const results = []; const findings = [];
   for (const pack of rulePacks) for (const rule of pack.rules) {
     const outcome = await rule.analyze({ files, graph, helpers, options });
-    validateRuleOutcome(pack.id, rule.id, outcome, files);
+    validateRuleOutcome(pack.id, rule.id, outcome, files, rule.languages);
     const scoped = outcome.findings.map((item) => ({ ...item, ruleId: `${pack.id}/${rule.id}` }));
     findings.push(...scoped);
     results.push({ packId: pack.id, ruleId: rule.id, applicable: outcome.applicable, reason: outcome.reason, perFileApplicability: outcome.perFileApplicability, findings: scoped, abstentions: outcome.abstentions ?? [] });
