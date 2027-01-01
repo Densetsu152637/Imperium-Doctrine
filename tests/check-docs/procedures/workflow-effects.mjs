@@ -193,6 +193,45 @@ const reviewResponse = (opts, disagree = false) => {
   }
   return undefined
 }
+const schemaReply = (schema, path = 'v', index = 0) => {
+  if (schema?.enum) return schema.enum[0]
+  if (schema?.type === 'object') return Object.fromEntries(Object.entries(schema.properties || {}).filter(([key]) => key !== 'handover')
+    .map(([key, value]) => [key, key === 'id' ? `id${index}` : schemaReply(value, `${path}.${key}`, index)]))
+  if (schema?.type === 'array') return [0, 1].map((item) => schemaReply(schema.items || {}, `${path}${item}`, item))
+  if (schema?.type === 'boolean') return true
+  if (schema?.type === 'number') return 1
+  return path
+}
+const trainFixtureReply = (counter, prompt, opts) => {
+  if (opts.label?.startsWith('hand:')) {
+    const wanted = /--want "([^"]*)"/.exec(prompt)?.[1].split(',').filter(Boolean) || []
+    return { ran: true, claimed: wanted.map((id) => {
+      const slug = id.toLowerCase().replace(/[^a-z0-9]+/g, '-')
+      return { id, branch: `node/${slug}`, worktree: `/worktrees/${slug}` }
+    }), taken: [], cursor: 1 }
+  }
+  if (opts.label?.startsWith('implement:')) {
+    const id = opts.label.slice('implement:'.length)
+    const child = counter.children.filter((item) => item.id === id).at(-1)
+    const branch = child?.branch || `node/${id.toLowerCase()}`
+    const worktree = child?.worktree || `/worktrees/${id.toLowerCase()}`
+    const ordinal = Number(/(\d+)$/.exec(id)?.[1] || 1).toString(16)
+    const commit = ordinal.repeat(40).slice(0, 40)
+    const acceptance = (child?.acceptance || []).map((check) => ({ check, pass: true }))
+    return { branch, worktree, commit, pr: null, summary: `${id} built for the train fixture.`, acceptance,
+      commits: [`${commit.slice(0, 12)} ${id}: implement acceptance`], tests: [{ name: id, item: acceptance[0]?.check || 'acceptance' }] }
+  }
+  if (opts.label?.startsWith('critic:')) return { findings: [], coveredAll: true, moreFindings: false, securityTouched: false }
+  if (opts.label?.startsWith('merge:')) {
+    const raw = /Merge these in order: (\[[\s\S]*?\])\./.exec(prompt)?.[1] || '[]'
+    const units = JSON.parse(raw)
+    const ids = units.map((unit) => unit.id)
+    return { status: 'done', head: 'f'.repeat(40), compiles: true, merged: ids, failures: [], ran: ids,
+      newSuites: ids.map((id) => ({ id, name: `${id} fixture suite` })),
+      tests: ids.map((id) => ({ id: `${id}/${id}`, result: 'passed', suite: id })) }
+  }
+  return undefined
+}
 
 export const registerWorkflowEffectTests = ({ test, dryRun, cases, nodes }) => {
   test('Rule 16 checks source restrictions and rejects one-at-a-time policy removals', () => {
@@ -254,9 +293,10 @@ export const registerWorkflowEffectTests = ({ test, dryRun, cases, nodes }) => {
   });
 
   test('rendered prompts carry the restrictions in read-only, implementer, and local-join modes', async () => {
-    const capture = async (name, args, respond) => {
-      const counter = { agents: 0, calls: [] }
-      await dryRun(name, args, counter, { respond })
+    const capture = async (name, args, respond, recursive = false) => {
+      const counter = { agents: 0, calls: [], children: [] }
+      if (recursive) counter.agent = (prompt, opts) => trainFixtureReply(counter, prompt, opts) ?? (opts.schema ? schemaReply(opts.schema) : 'text')
+      await dryRun(name, args, counter, { respond: recursive ? null : respond })
       assert.ok(counter.calls.length, `${name}: scenario emitted no prompts`)
       for (const call of counter.calls) {
         assert.deepEqual(promptEffectProblems(policyMode(name, call, args), call.prompt), [], `${name} ${call.opts.label}`)
@@ -313,7 +353,8 @@ export const registerWorkflowEffectTests = ({ test, dryRun, cases, nodes }) => {
     const commitNoBuilds = await capture('implement-node', { ...cases['implement-node'][0], commitOnly: true, noBuilds: true })
     assert.ok(commitNoBuilds.some(({ opts, prompt }) => opts.agentType === 'doctrine:implementer' && prompt.includes('Commit-only: do not push any branch')), 'commit-only/no-builds PROMPTS.commit path was not captured')
 
-    const trainCalls = await capture('swarm-roadmap', { nodes, writers: { default: 5 }, tier: 2 })
+    const trainCalls = await capture('swarm-roadmap', { nodes, writers: { default: 5 }, tier: 2, builds: { maxWorktrees: 5 } },
+      undefined, true)
     assert.ok(trainCalls.some(({ opts }) => /^merge:/.test(opts.label || '')), 'train scenario did not capture a populated local-join prompt')
     const nestedImplementers = trainCalls.filter(({ opts }) => opts.label?.startsWith('implement:') && opts.phase === 'Implement')
     assert.ok(nestedImplementers.length, 'train scenario did not capture nested build-only implementer prompts')
