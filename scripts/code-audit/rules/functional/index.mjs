@@ -4,7 +4,7 @@ const GUIDES = [
   { slug: 'ocaml', id: 'avoid-obj-magic', title: 'Review OCaml type-system escape', heading: 'Safety', expression: /\bObj\s*\.\s*magic\b/g, reason: 'Obj.magic bypasses OCaml type checking.', correction: 'Represent the case with a variant, result, or a typed module boundary.' },
   { slug: 'elm', id: 'remove-elm-debug', title: 'Review Elm debug calls', heading: 'Safety', expression: /\bDebug\s*\.\s*(?:log|todo|toString)\b/g, reason: 'An Elm Debug function remains in source and blocks optimized production builds.', correction: 'Remove the debug call or replace it with normal application behavior.' },
   { slug: 'beam', id: 'review-unsafe-term-conversion', title: 'Review unsafe BEAM conversions', heading: 'Safety', expression: /\b(?:String\s*\.\s*to_atom|list_to_atom|binary_to_term)\s*\(/g, reason: 'A BEAM conversion can create atoms from input or decode an external term.', correction: 'Keep untrusted values as strings, use existing atoms, and decode external terms only with an explicit safe option.' },
-  { slug: 'clojure', id: 'avoid-code-reading-api', title: 'Review Clojure code-reading API', heading: 'Safety', expression: /\bclojure\s*\.\s*core\s*\/\s*read-string\b/g, reason: 'clojure.core/read-string can read forms as code.', correction: 'Use clojure.edn/read-string when the input is data.' },
+  { slug: 'clojure', id: 'avoid-code-reading-api', title: 'Review Clojure code-reading API', heading: 'Safety', expression: /\bclojure\s*\.\s*core\s*\/\s*read-string\s*\(/g, reason: 'clojure.core/read-string can read forms as code.', correction: 'Use clojure.edn/read-string when the input is data.' },
   { slug: 'lisp-family', id: 'review-reader-evaluation', title: 'Review Lisp reader evaluation', heading: 'Safety', expression: /#\./g, reason: 'The Common Lisp reader-evaluation marker can execute a form while reading.', correction: 'Remove reader evaluation from source or disable *read-eval* when reading untrusted input.' },
   { slug: 'prolog', id: 'review-dynamic-database-updates', title: 'Review Prolog dynamic updates', heading: 'Safety', expression: /\b(?:assert|asserta|assertz|retract|retractall)\s*\(/g, reason: 'A dynamic database update introduces hidden shared program state.', correction: 'Pass state as predicate arguments where practical, and isolate intentional database updates.' },
 ];
@@ -22,9 +22,51 @@ export const guideCapabilities = Object.freeze(Object.fromEntries(GUIDES.map(({ 
 const commentRules = {
   haskell: { line: ['--'], block: ['{-', '-}', true] }, fsharp: { line: ['//'], block: ['(*', '*)', true] },
   ocaml: { line: [], block: ['(*', '*)', true] }, elm: { line: ['--'], block: ['{-', '-}', true] },
-  beam: { line: ['#', '%', '//'], block: null }, clojure: { line: [';'], block: ['#|', '|#', true] },
+  beam: { line: ['#', '%', '//'], block: null }, clojure: { line: [';'], block: null },
   'lisp-family': { line: [';'], block: ['#|', '|#', true] }, prolog: { line: ['%'], block: ['/*', '*/', false] },
 };
+function maskClojureQuotedForm(source, quoteIndex, blank) {
+  let index = quoteIndex;
+  blank(index); index += 1;
+  while (index < source.length && /\s/.test(source[index])) index += 1;
+  const opener = source[index];
+  const closers = { '(': ')', '[': ']', '{': '}' };
+  if (!closers[opener]) {
+    while (index < source.length && !/[\s()[\]{};"']/.test(source[index])) { blank(index); index += 1; }
+    return { next: index, error: null };
+  }
+  const stack = [closers[opener]];
+  blank(index); index += 1;
+  while (index < source.length && stack.length) {
+    if (source[index] === '\\') {
+      blank(index); index += 1;
+      if (index < source.length) { blank(index); index += 1; }
+      while (index < source.length && !/[\s()[\]{};"']/.test(source[index])) { blank(index); index += 1; }
+      continue;
+    }
+    if (source[index] === ';') {
+      while (index < source.length && source[index] !== '\n') { blank(index); index += 1; }
+      continue;
+    }
+    if (source[index] === '"') {
+      const start = index; blank(index); index += 1; let closed = false;
+      while (index < source.length) {
+        const current = source[index]; blank(index); index += 1;
+        if (current === '\\' && index < source.length) { blank(index); index += 1; continue; }
+        if (current === '"') { closed = true; break; }
+      }
+      if (!closed) return { next: index, error: { offset: start, reason: 'Unterminated string inside a quoted Clojure form; guide check abstained.' } };
+      continue;
+    }
+    if (Object.hasOwn(closers, source[index])) stack.push(closers[source[index]]);
+    else if ([')', ']', '}'].includes(source[index])) {
+      if (stack.at(-1) !== source[index]) return { next: index, error: { offset: index, reason: 'Mismatched delimiter in a quoted Clojure form; guide check abstained.' } };
+      stack.pop();
+    }
+    blank(index); index += 1;
+  }
+  return stack.length ? { next: index, error: { offset: quoteIndex, reason: 'Unclosed delimiter in a quoted Clojure form; guide check abstained.' } } : { next: index, error: null };
+}
 function languageConfig(slug, path) {
   if (slug !== 'beam') return commentRules[slug];
   const extension = path.toLowerCase().split('.').at(-1);
@@ -74,6 +116,12 @@ function maskSource(source, slug, path) {
       }
     }
     const quote = source[index];
+    if (slug === 'clojure' && quote === "'" && (index === 0 || /[\s([{,]/.test(source[index - 1]) || source[index - 1] === '#')) {
+      const quoted = maskClojureQuotedForm(source, index, blank);
+      if (quoted.error) errors.push(quoted.error);
+      index = Math.max(quoted.next, index + 1);
+      continue;
+    }
     const identifierApostrophe = quote === "'" && (/[\p{L}\p{N}_]/u.test(source[index - 1] ?? '') || /[\p{L}_]/u.test(source[index + 1] ?? '') && !source.slice(index + 1, source.indexOf('\n', index) < 0 ? source.length : source.indexOf('\n', index)).includes("'"));
     if ((quote === '"' || (quote === "'" && slug !== 'lisp-family')) && !identifierApostrophe) {
       const start = index; let closed = false; blank(index); index += 1;
