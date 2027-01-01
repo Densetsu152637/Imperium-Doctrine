@@ -1,0 +1,21 @@
+{
+  "name": "imperium-doctrine",
+  "interface": { "displayName": "Imperium Doctrine" },
+  "plugins": [
+    {
+      "name": "doctrine",
+      "source": { "source": "local", "path": "./" },
+      "category": "Productivity"
+    },
+    {
+      "name": "imperium-tools",
+      "source": { "source": "local", "path": "./plugins/imperium-tools" },
+      "category": "Productivity"
+    },
+    {
+      "name": "imperium-cas",
+      "source": { "source": "local", "path": "./plugins/imperium-cas" },
+      "category": "Productivity"
+    }
+  ]
+}
