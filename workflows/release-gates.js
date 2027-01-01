@@ -22,9 +22,10 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  * lists and decides every row, so a validator's own verdict is never copied.
  *
  * args (object):
- *   packages     [{ name, repo, version, tag, branch?, dependsOn?, changelog?, pins?, dryRun?, intended?, install?, smoke? }]
+ *   packages     [{ name, repo, version, tag, branch?, dependsOn?, changelog?, pins?, train?, dryRun?, intended?, install?, smoke? }]
  *                  name = unique package name, repo = absolute checkout path, version = the version being released,
- *                  tag = the planned tag name (its digits must equal version), branch = the release branch (when absent, the branch
+ *                  tag = planned tag name; train = optional release/train.json v1 record for train releases. Non-train
+ *                  packages keep their existing version/tag contract. branch = release branch (when absent, the branch
  *                  the remote HEAD names), dependsOn = [package names] released before this one, changelog = the
  *                  changelog file to read the heading from, pins = [files that name the version, version-pin tests included],
  *                  dryRun = the dry-run publish command (npm publish --dry-run, cargo publish --dry-run, twine check or the
@@ -199,6 +200,10 @@ const GATE3 = {
     tagExists: { type: 'boolean' },
     tagCommit: { type: 'string' },
     pins: { type: 'array', items: { type: 'object', properties: { file: { type: 'string' }, version: { type: 'string' } }, required: ['file', 'version'] } },
+    baseTagCommit: { type: 'string' },
+    latestReleasedTag: { type: 'string' },
+    trainRecordCurrent: { type: 'boolean' },
+    trainNodes: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, commit: { type: 'string' } }, required: ['id', 'commit'] } },
   },
   required: ['manifestVersion', 'changelogVersion', 'tagExists', 'pins'],
 }
@@ -238,12 +243,46 @@ const eval3 = (p, r, head) => {
   const bad = []
   if (r.manifestVersion !== p.version) bad.push(`manifest version ${r.manifestVersion || '(none)'} is not ${p.version}`)
   if (r.changelogVersion !== p.version) bad.push(`changelog heading ${r.changelogVersion || '(none)'} is not ${p.version}`)
-  if (p.tag.replace(/^[^0-9]*/, '') !== p.version) bad.push(`tag ${p.tag} does not carry ${p.version}`)
+  if (p.train) {
+    const derived = deriveTrainVersion(p.train)
+    if (!derived.ok) bad.push(`train record is invalid (${derived.reason})`)
+    else {
+      if (p.version !== derived.version) bad.push(`train target ${p.version} is not derived target ${derived.version}`)
+      if (p.tag !== derived.tag) bad.push(`train tag ${p.tag} is not derived tag ${derived.tag}`)
+      if (r.baseTagCommit !== p.train.baseCommit) bad.push('base tag does not peel to the recorded baseline commit')
+      if (r.latestReleasedTag !== p.train.baseTag) bad.push('recorded baseline is not the latest released tag for this channel')
+      if (r.trainRecordCurrent !== true) bad.push('train record is stale or its commits are not all reachable from the release head')
+      const reported = Array.isArray(r.trainNodes) ? r.trainNodes.map(({ id, commit }) => ({ id, commit }))
+        .sort((a, b) => a.id.localeCompare(b.id) || a.commit.localeCompare(b.commit)) : []
+      if (JSON.stringify(reported) !== JSON.stringify(derived.nodes)) bad.push('train node evidence is incomplete or differs from the record')
+    }
+  } else if (p.tag.replace(/^[^0-9]*/, '') !== p.version) bad.push(`tag ${p.tag} does not carry ${p.version}`)
   for (const pin of r.pins || []) if (pin.version !== p.version) bad.push(`pin ${pin.file} says ${pin.version}`)
   if (r.tagExists && head && r.tagCommit && r.tagCommit !== head) bad.push(`tag ${p.tag} already exists on ${r.tagCommit}, not the release commit`)
   if (bad.length) return row(p, 3, 'version-changelog-tag', 'fail', bad.join('; '))
   if (!(p.pins || []).length || !(r.pins || []).length) return miss(p, 3, 'version-changelog-tag', 'manifest, changelog and tag agree, but no version pins were checked')
   return row(p, 3, 'version-changelog-tag', 'pass', `manifest, changelog, tag ${p.tag} and ${r.pins.length} pin file(s) agree on ${p.version}`)
+}
+
+// Kept pure so the gate can validate supplied train evidence without reading a hidden manifest.
+const deriveTrainVersion = (record) => {
+  const tag = typeof record?.baseTag === 'string' ? /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-([a-z][a-z0-9-]*)$/.exec(record.baseTag) : null
+  const sha = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/
+  if (record?.schemaVersion !== 1 || !Array.isArray(record.nodes)) return { ok: false, reason: 'invalid-schema' }
+  if (!tag) return { ok: false, reason: 'invalid-base-tag' }
+  if (!sha.test(record.baseCommit || '')) return { ok: false, reason: 'invalid-base-commit' }
+  const nodes = new Map()
+  for (const node of record.nodes) {
+    if (!node || typeof node.id !== 'string' || !/^[A-Z0-9][A-Z0-9._/-]*$/.test(node.id) || !sha.test(node.commit || '')) return { ok: false, reason: 'invalid-node' }
+    if (nodes.has(node.id) && nodes.get(node.id) !== node.commit) return { ok: false, reason: `conflicting-node:${node.id}` }
+    nodes.set(node.id, node.commit)
+  }
+  const [major, minor, patch] = tag.slice(1, 4).map(Number)
+  const nextPatch = patch + nodes.size
+  if (!Number.isSafeInteger(nextPatch)) return { ok: false, reason: 'patch-overflow' }
+  const version = `${major}.${minor}.${nextPatch}`
+  return { ok: true, version, tag: `v${version}-${tag[4]}`,
+    nodes: [...nodes].map(([id, commit]) => ({ id, commit })).sort((a, b) => a.id.localeCompare(b.id)) }
 }
 
 const eval4 = (p, r) => {
@@ -264,7 +303,7 @@ const FACTS = (p) => `Package ${p.name} in ${p.repo}, release ${p.version}, plan
 const G = {
   1: (p) => `Gate 1. In ${p.repo}: run a fetch, then report the current branch, the repository's default branch, whether the working tree is clean (no tracked or untracked changes), whether the branch equals its remote branch after the fetch (not behind, not ahead), and the full SHA of the head commit.`,
   2: (p) => `Gate 2. For the head commit of ${p.repo} (report its full SHA as sha), list every check run of every workflow on that exact SHA with the gh CLI (read only), with each run's name and conclusion. List every leg of every job and matrix, not a summary; use an empty conclusion for a run still pending.`,
-  3: (p) => `Gate 3. In ${p.repo}: read the version from the package manifest (manifestVersion) and the newest release heading of ${p.changelog || 'the changelog file'} (changelogVersion, the version string only). ${(p.pins || []).length ? `Read the version each of these files names: ${p.pins.join(', ')} (pins, one entry per file).` : 'Report pins as an empty list.'} Report whether the tag ${p.tag} already exists locally or on the remote (tagExists) and the full SHA it points to (tagCommit, empty when it does not exist). Do not create or move a tag.`,
+  3: (p) => `Gate 3. In ${p.repo}: read the version from the package manifest (manifestVersion) and the newest release heading of ${p.changelog || 'the changelog file'} (changelogVersion, the version string only). ${(p.pins || []).length ? `Read the version each of these files names: ${p.pins.join(', ')} (pins, one entry per file).` : 'Report pins as an empty list.'} ${p.train ? `Read release/train.json. Resolve and peel its baseTag; report the peeled commit as baseTagCommit and the latest released tag for that channel as latestReleasedTag. Verify every listed node commit and baseCommit are ancestors of the release head. Independently enumerate every completed implementation node shipped since baseCommit, including internal nodes, and report sorted distinct {id, commit} pairs as trainNodes; set trainRecordCurrent true only if the record is current and complete. Retries and metadata-only rows do not count.` : ''} Report whether the tag ${p.tag} already exists locally or on the remote (tagExists) and the full SHA it points to (tagCommit, empty when it does not exist). Do not create or move a tag.`,
   4: (p) => `Gate 4. ${lease} Then, in ${p.repo}, run exactly this command and nothing else: ${p.dryRun}. Report its exit code as exit and the list of files it says it would include as files (one path per entry, as printed). If the command is not allowed to run, set leaseGranted true, exit -1 and files empty.`,
 }
 

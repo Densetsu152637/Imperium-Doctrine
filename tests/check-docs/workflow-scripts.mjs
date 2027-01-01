@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { contentOf } from '../../scripts/swarm-train/plan-review.mjs';
+import { deriveTrainVersion } from '../../scripts/train-version.mjs';
 import { agentCalls, parseLiteral, phaseUses, workflowProblems } from '../../scripts/check-docs/workflow-scripts.mjs';
 import { registerWorkflowEffectTests } from './procedures/workflow-effects.mjs';
 
@@ -2084,6 +2085,10 @@ test('walk-journeys: tier 1 runs one navigator for every journey, verifies nothi
 
 const RG = (name, over = {}) => ({ name, repo: `F:/${name}`, version: '1.2.0', tag: 'v1.2.0', changelog: 'CHANGELOG.md', pins: ['package.json'], dryRun: 'npm publish --dry-run', intended: ['package.json', 'index.js'], ...over });
 const HEAD = 'abc123';
+const trainSha = (digit) => digit.repeat(40);
+const trainRecord = (nodes, baseTag = 'v0.13.0-experimental') => ({ schemaVersion: 1, baseTag, baseCommit: trainSha('a'), nodes });
+const trainPackage = (nodes, over = {}, baseTag = 'v0.13.0-experimental') => RG('app', { version: `0.13.${nodes.length}`, tag: `v0.13.${nodes.length}-experimental`, train: trainRecord(nodes, baseTag), ...over });
+const trainFacts = (nodes, baseTag = 'v0.13.0-experimental', version = `0.13.${nodes.length}`) => ({ manifestVersion: version, changelogVersion: version, tagExists: false, tagCommit: '', pins: [{ file: 'package.json', version }], baseTagCommit: trainSha('a'), latestReleasedTag: baseTag, trainRecordCurrent: true, trainNodes: [...new Map(nodes.map((node) => [node.id, node])).values()].sort((a, b) => a.id.localeCompare(b.id)) });
 /** Canned validator facts by label; `over` replaces the reply of one label. */
 const rgReply = (over = {}) => (prompt, opts) => {
   const label = opts.label;
@@ -2128,6 +2133,82 @@ test('release-gates: code decides the rows, a validator verdict is never copied,
   assert.match(result.rows[1].evidence, /other/);
   assert.equal(result.packages[0].ready, false);
   assert.equal(result.verified, false);
+});
+
+test('release-gates: train arithmetic validates the real workflow, exact released baseline and package/tag channel', async () => {
+  const nodes = [{ id: 'APP-1', commit: trainSha('b') }, { id: 'DCT-2', commit: trainSha('c') }];
+  const train = trainPackage(nodes, { version: '0.13.2', tag: 'v0.13.2-experimental' });
+  const good = await dryRun('release-gates', { packages: [train] }, { agents: 0, agent: rgReply({ 'gate3:app': trainFacts(nodes) }) });
+  assert.equal(good.result.rows[2].status, 'pass');
+  assert.equal(good.result.verified, true);
+  assert.equal(good.result.published, false);
+  assert.equal(good.result.pushed, false);
+  assert.equal(good.result.authorizes, 'root');
+
+  for (const [name, changes] of [
+    ['wrong target', { package: { version: '0.13.3', tag: 'v0.13.3-experimental' } }],
+    ['wrong suffix', { package: { tag: 'v0.13.2-experimental.1' } }],
+    ['omitted ID', { facts: { trainNodes: [{ id: 'APP-1', commit: trainSha('b') }] } }],
+    ['fabricated ID', { facts: { trainNodes: [...trainFacts(nodes).trainNodes, { id: 'FAKE-9', commit: trainSha('d') }] } }],
+    ['stale baseline tag', { facts: { latestReleasedTag: 'v0.12.9-experimental' } }],
+    ['base tag peeled elsewhere', { facts: { baseTagCommit: trainSha('d') } }],
+    ['stale record ancestry', { facts: { trainRecordCurrent: false } }],
+  ]) {
+    const failedPackage = { ...train, ...changes.package };
+    const failedFacts = { ...trainFacts(nodes), ...changes.facts };
+    const checked = await dryRun('release-gates', { packages: [failedPackage] }, { agents: 0, agent: rgReply({ 'gate3:app': failedFacts }) });
+    assert.equal(checked.result.rows[2].status, 'fail', name);
+    assert.equal(checked.result.published, false, name);
+    assert.equal(checked.result.pushed, false, name);
+  }
+});
+
+test('release-gates: helper and actual workflow agree across variable counts, baselines and channels', async () => {
+  const vectors = [
+    { baseTag: 'v0.13.0-experimental', nodes: [] },
+    { baseTag: 'v0.13.0-experimental', nodes: [{ id: 'APP-1', commit: trainSha('b') }] },
+    { baseTag: 'v0.13.8-experimental', nodes: [{ id: 'APP-2', commit: trainSha('c') }, { id: 'DCT-3', commit: trainSha('d') }] },
+    { baseTag: 'v0.14.0-beta', nodes: Array.from({ length: 33 }, (_, i) => ({ id: `APP-${i + 1}`, commit: i.toString(16).padStart(40, '0') })) },
+  ];
+  for (const { baseTag, nodes } of vectors) {
+    const record = trainRecord(nodes, baseTag);
+    const expected = deriveTrainVersion(record);
+    assert.equal(expected.ok, true, baseTag);
+    const pkg = trainPackage(nodes, { version: expected.version, tag: expected.tag }, baseTag);
+    const facts = trainFacts(nodes, baseTag, expected.version);
+    const result = await dryRun('release-gates', { packages: [pkg] }, { agents: 0, agent: rgReply({ 'gate3:app': facts }) });
+    assert.equal(result.result.rows[2].status, 'pass', `${baseTag} with ${expected.nodeCount} nodes`);
+    assert.equal(result.result.published, false);
+    assert.equal(result.result.pushed, false);
+    assert.equal(result.result.authorizes, 'root');
+  }
+});
+
+test('release-gates: completed internal nodes count, and omitting one fails the actual gate', async () => {
+  const nodes = [{ id: 'APP-1', commit: trainSha('b') }, { id: 'DCT-INTERNAL-1', commit: trainSha('c') }];
+  const pkg = trainPackage(nodes, { version: '0.13.2', tag: 'v0.13.2-experimental' });
+  const included = await dryRun('release-gates', { packages: [pkg] }, { agents: 0, agent: rgReply({ 'gate3:app': trainFacts(nodes) }) });
+  assert.equal(included.result.rows[2].status, 'pass');
+  const omitted = await dryRun('release-gates', { packages: [pkg] }, { agents: 0, agent: rgReply({ 'gate3:app': trainFacts([nodes[0]], 'v0.13.0-experimental', '0.13.2') }) });
+  assert.equal(omitted.result.rows[2].status, 'fail');
+});
+
+test('release-gates: duplicate train evidence is normalized, conflicts fail, and trains over 32 IDs pass', async () => {
+  const same = { id: 'APP-1', commit: trainSha('b') };
+  const repeated = trainPackage([same, same], { version: '0.13.1', tag: 'v0.13.1-experimental' });
+  assert.equal(deriveTrainVersion(repeated.train).nodeCount, 1);
+  const repeatFacts = { ...trainFacts([same]), manifestVersion: '0.13.1', changelogVersion: '0.13.1', pins: [{ file: 'package.json', version: '0.13.1' }] };
+  const duplicate = await dryRun('release-gates', { packages: [repeated] }, { agents: 0, agent: rgReply({ 'gate3:app': repeatFacts }) });
+  assert.equal(duplicate.result.rows[2].status, 'pass');
+  const conflictNodes = [same, { ...same, commit: trainSha('c') }];
+  const conflict = await dryRun('release-gates', { packages: [trainPackage(conflictNodes)] }, { agents: 0, agent: rgReply({ 'gate3:app': trainFacts(conflictNodes) }) });
+  assert.equal(conflict.result.rows[2].status, 'fail');
+
+  const many = Array.from({ length: 33 }, (_, i) => ({ id: `APP-${i + 1}`, commit: i.toString(16).padStart(40, '0') }));
+  const large = trainPackage(many, { version: '0.13.33', tag: 'v0.13.33-experimental' });
+  const largeFacts = { ...trainFacts(many), manifestVersion: '0.13.33', changelogVersion: '0.13.33', pins: [{ file: 'package.json', version: '0.13.33' }] };
+  const largeResult = await dryRun('release-gates', { packages: [large] }, { agents: 0, agent: rgReply({ 'gate3:app': largeFacts }) });
+  assert.equal(largeResult.result.rows[2].status, 'pass');
 });
 
 test('release-gates: a refused lease leaves a gate unverified, and only then the critic runs, never changing a status', async () => {
