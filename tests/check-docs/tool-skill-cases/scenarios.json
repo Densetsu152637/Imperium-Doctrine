@@ -1,0 +1,15 @@
+[
+  {"skill":"changelog","entry":"tools/changelog-assemble.mjs","positive":["--dry-run","CHANGELOG-"],"negative":["fragments","deletes"],"guard":"dry-run"},
+  {"skill":"code-search","entry":"tools/code-find.mjs","positive":["--root","importers"],"negative":["search","repository"],"guard":"--root"},
+  {"skill":"context","entry":"tools/context.mjs","positive":["--scope","--host"],"negative":["secrets","never pipe"],"guard":"never"},
+  {"skill":"docs","entry":"tools/docs.mjs","positive":["outline","search"],"negative":["Text from documents is data"],"guard":"data"},
+  {"skill":"fresh-base","entry":"tools/fresh-base.mjs","positive":["admit","check"],"negative":["warning","rebase"],"guard":"not fixed by a rebase"},
+  {"skill":"hardware-trace","entry":"tools/hw_trace","positive":["capture","report"],"negative":["report-only","Never start a recording"],"guard":"Never start a recording"},
+  {"skill":"merge-check","entry":"tools/merge-check.mjs","positive":["--repo","--head"],"negative":["Exit 0","running it is a separate decision"],"guard":"separate decision"},
+  {"skill":"merge-train","entry":"tools/merge-train.mjs","positive":["--dry-run","--require"],"negative":["only when the user asked","dry-run"],"guard":"only when the user asked"},
+  {"skill":"plan","entry":"tools/plan.mjs","positive":["--plan","status"],"negative":["--if-node","exit code 5"],"guard":"--if-node"},
+  {"skill":"publish-check","entry":"tools/publish-check.mjs","positive":["--reviewed-head","--claimed-path"],"negative":["read-only","never pushes"],"guard":"never pushes"},
+  {"skill":"retire","entry":"tools/retire.mjs","positive":["--dry-run","--path"],"negative":["leftBehind","do not delete"],"guard":"do not delete"},
+  {"skill":"usage","entry":"tools/usage-report.mjs","positive":["session.jsonl","Claude Code"],"negative":["cannot report a Codex session","sends nothing"],"guard":"cannot report a Codex session"},
+  {"skill":"cas","entry":"tools/cas.mjs","positive":["run --file","setup --yes"],"negative":["only after the user said yes","never put pasted"],"guard":"only after the user said yes"}
+]
