@@ -14,7 +14,7 @@ const originalTrees = new Map([
 ]);
 const expectedTrees = new Map([
   ['imperium-tools', '6af953ffb4259304e40270a533c8e7a5e57d6717'],
-  ['imperium-cas', '00f21f58a48befd498e36c98c3740116129c82d1'],
+  ['imperium-cas', '53bc14ea2e9934d8609b4875648fb0c646c144be'],
 ]);
 const allowedSkillPaths = new Map([
   ['imperium-tools', [
