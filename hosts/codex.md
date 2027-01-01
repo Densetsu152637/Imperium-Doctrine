@@ -81,10 +81,10 @@ If the launch record declares `build-runner` and the checkout carries both `.cod
 ## Dispatch and agents
 
 - Each Doctrine agent profile is generated as a Codex custom agent, `.codex/agents/doctrine-<name>.toml`, with `name`, `description` and `developer_instructions` (the profile text). The `doctrine-` prefix keeps them apart from Codex's built-in agent names.
-- Root dispatches a leaf by asking Codex to run the named custom agent with the brief schema, then reads the result file the leaf writes. A leaf starts without root's conversation (fresh context).
-- Where subagents are not available in the session, root executes each leaf role itself in sequence, loading the leaf entrance (`workflows/AGENTS.leaf.md`) and profile before the work and returning to root duties after.
+- Root dispatches one `doctrine:orchestrator` per swarm by asking Codex to run that custom agent with the coordination brief. The orchestrator may dispatch only the workers assigned in that brief, reconcile their results and return to root. Root retains authorization, external actions, acceptance, integration and publication.
+- Where subagents are unavailable, root designates one driver to carry the canonical `agents/orchestrator.md` profile and perform the same bounded coordination through sequential handoffs. The driver does not gain root authority.
 - Cancel a running leaf with Codex's own stop control. Message a peer or a returned agent only through the Codex control that does so; where there is none, hand the text back through root.
-- Run leaves in parallel only within the host's documented limit on concurrent agent threads, and never into one working tree (see Worktrees).
+- The orchestrator may dispatch only its assigned worker batch; other leaves never dispatch. Run workers in parallel only within the host's documented limit on concurrent agent threads, and never into one working tree (see Worktrees).
 
 ## Model and effort
 
@@ -106,7 +106,7 @@ The local plugin bundles [Codex hooks](https://developers.openai.com/codex/hooks
 
 - Request queue: UserPromptSubmit records each owner message, Stop refuses to end the turn at most twice while one has no state, and SessionStart lists the open ones. Codex transcripts are not read, so a message no hook saw is not found later, and questions always need a `done`. The printed commands carry `--host codex --session <id>`. `DOCTRINE_REQUEST_QUEUE=off` switches it off. Without trusted hooks, `add` each request by hand.
 - Git guard: no force-push, no stash, no history rewrite, no commit or push outside the assigned branch. Codex protects `.git` in its sandbox; do not rely on that for these rules.
-- Leaf guard: a leaf never dispatches, never pushes to a branch it does not own and never merges.
+- Leaf guard: ordinary leaves never dispatch, never push to a branch they do not own and never merge. Only `doctrine:orchestrator` may dispatch its already-assigned worker batch; it still cannot expand authority, push another branch or merge.
 - Plan review: Codex has no reminder at the end of a turn. With a plan tool that has `review`, before ending a turn that changed a plan run `plan.mjs review list --plan <plan>` and close and dispatch what waits; the plan tool's gate is the only safety.
 - Result gate: a leaf returns one result file in the schema before it stops.
 - Intake gate, skill guard, output trim, prompt reminder and lesson capture: follow the owner file for each, applying it by hand.

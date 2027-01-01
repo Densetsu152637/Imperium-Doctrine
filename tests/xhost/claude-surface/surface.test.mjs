@@ -1,4 +1,4 @@
-// The Claude-visible surface of the plugin must not change when the cross-host work lands. The snapshot test compares
+// The Claude-visible surface is pinned by a snapshot, including the first-class orchestrator addition. The test compares
 // the live tree to surface.golden.json; the mutation tests prove that each kind of edit it guards is noticed.
 import '../../sandbox-home.mjs';
 import { test } from 'node:test';
@@ -35,7 +35,7 @@ test('the live tree matches the Claude surface golden', () => {
 test('the surface covers the expected counts', () => {
   assert.equal(golden.plugin.workflows.length, 26);
   assert.equal(golden.hooks.length, 23);
-  assert.equal(Object.keys(golden.agents).length, 15);
+  assert.equal(Object.keys(golden.agents).length, 16);
   assert.equal(Object.keys(golden.skills).length, 26);
   assert.equal(golden.skills['code-audit'].description, 'Use when auditing code.');
   assert.match(golden.agentsMdSha256, /^[0-9a-f]{64}$/);
