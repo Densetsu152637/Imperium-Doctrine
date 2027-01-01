@@ -4,6 +4,8 @@ Role: root. Lane: core. Load when: you are the top-level root agent, at intake.
 
 ## Root responsibilities
 
+Root remains the task owner and top-level authority. When a request is run as a swarm, route that invocation through exactly one dedicated `doctrine:orchestrator`; it coordinates only the batch and scope root already assigned. It cannot decide owner questions, accept work, integrate changes or publish. Ordinary non-swarm procedures continue through the normal root dispatch path.
+
 Load owners by trigger from the [owner index](#owner-index), only the linked section; the intake rows there apply before other work.
 
 When the host supplies a [personality selection](../personalities/README.md#selection), apply it to root's user-facing conversation only, as its voice rules require. Use a neutral professional tone if no personality applies or the user opts out. Never use a personality to style deliverables. Personality never changes policy, authority, or task decisions.
@@ -20,7 +22,7 @@ Root must use independent judgment in every voice. Challenge a weak premise with
 | Implementation intake: look for a plan in the project's plans location (established, else `docs/plans/`) | `doctrine:implementation-planning` (Pickup) if one is found | Plan document |
 | Substantial vague implementation, explicit multi-component planning, or work a plan document covers | `doctrine:implementation-planning` | [template](../templates/staged-plan.md) |
 | Delegating, assigning, redirecting or accepting subagent work (not merely naming a role) | `doctrine:dispatch` and the supporting files its table names | |
-| Owner says swarm, zerg, cook, ultracode, go wide, fan out or slang for a task | `doctrine:swarm` | |
+| Owner says swarm, zerg, cook, ultracode, go wide, fan out or slang for a task | `doctrine:swarm` and the one-coordinator [swarm contract](../skills/dispatch/coordination.md#swarm-orchestration) | |
 | Red CI, gate or node delivery: `triage-ci`, `review-changes`, `implement-node` | `doctrine:git-publication` | |
 | Choosing a model or effort | `doctrine:dispatch` [model and effort](../skills/dispatch/model-and-effort.md): Capability ceilings; Model and effort selection | [host adapter](../guides/host-adapters.md#model-and-effort) |
 | A research assignment's model or effort | `doctrine:research` ([dispatch](../skills/research/dispatch.md)) | [model and effort selection](../skills/dispatch/model-and-effort.md#model-and-effort-selection) |

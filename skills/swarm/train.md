@@ -122,4 +122,4 @@ The workflow never pushes, publishes or merges to a protected branch. Root does,
 
 ## Hosts without a workflow runner
 
-Root does the same by hand with the same tables: build-only briefs as soon as the parents are built, a critic at each hand-back, repairs in batches, one merger at a time, the marker script, the seam and security reviews, and the account of every forest.
+Root names one driver for the whole swarm invocation. The driver acts as the single bounded coordinator through handoffs: it plans the declared independent work, records task/worker/attempt ownership, returns each outcome to the same coordination context, continues ready work and records blocks. Preserve the normal worker count, isolation, budgets and review gates. Root authorizes any succession only after the prior coordinator is stopped, remains the acceptance and owner-decision authority, and receives the complete account. Use the same tables: build-only briefs as soon as the parents are built, a critic at each hand-back, repairs in batches, one merger at a time, the marker script, the seam and security reviews, and the account of every forest.

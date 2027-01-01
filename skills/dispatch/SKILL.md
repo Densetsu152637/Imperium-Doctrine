@@ -24,8 +24,8 @@ Load [Imperium sessions from Claude Code](imperium.md) to start, steer or accept
 
 ## Single-layer delegation
 
-- Root is the only coordinator. Every subagent is a [leaf](../../workflows/AGENTS.leaf.md) that executes its own goal and never spawns children; no manager or coordinating subagent exists at any depth. User no-subagent instructions and host limits take precedence; disclose affected work.
-- Peers are not coordinators. Leaves of one swarm or work group that share an interface, files or a review loop may message each other directly under [peer messaging](../../guides/peer-messaging.md): facts, contracts, ownership and change notices, questions and review notes. Root lists each leaf's peers in its brief and keeps every decision: spawning, goals, acceptance, merges, user communication and permissions. No leaf directs another, and root decides any agreement a leaf reports that changes an interface, ownership or scope.
+- Root remains the top-level authority. Every declared swarm has exactly one dedicated `doctrine:orchestrator` context for its top-level invocation, regardless of workflow type or worker count. It coordinates only the batch root assigned and cannot expand scope, decide owner questions, accept work or publish. Nested stages reuse that context; ordinary procedures stay on the normal path unless explicitly run as a swarm. User no-subagent instructions and host limits take precedence; disclose affected work.
+- Workers are not coordinators. Workers that share an interface, files or a review loop may message peers under [peer messaging](../../guides/peer-messaging.md). The orchestrator coordinates the root-assigned batch and reconciles returns; it does not grant authority. Root sets goals and limits, and retains permission decisions, owner decisions, acceptance, merges and user communication. No worker may start another worker or swarm.
 
 ### Goal widths
 

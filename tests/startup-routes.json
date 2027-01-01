@@ -94,7 +94,8 @@
     "key": "root is the top-level conversation agent",
     "routes": [
       "workflows/AGENTS.root.md",
-      "workflows/AGENTS.root.md#owner-index"
+      "workflows/AGENTS.root.md#owner-index",
+      "skills/dispatch/coordination.md#swarm-orchestration"
     ]
   },
   {
@@ -552,7 +553,8 @@
     "kind": "row",
     "key": "owner says swarm, zerg, cook, ultracode, go wide, fan out or slang for a task",
     "routes": [
-      "doctrine:swarm"
+      "doctrine:swarm",
+      "skills/dispatch/coordination.md#swarm-orchestration"
     ]
   },
   {

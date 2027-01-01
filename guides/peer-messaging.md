@@ -2,7 +2,7 @@
 
 Role: shared. Lane: core. Load when: your brief lists peers, or a message from a peer agent arrives.
 
-Leaves of one swarm or work group may message each other directly, so facts, contracts and review notes move without a round trip through root. Root stays the only coordinator: peers share information and agree details inside their assigned scope; root alone assigns, widens, accepts and decides. Root's side (choosing peers, the brief's `Peers` field) lives in root's dispatch owners; host tools are in the mechanics section for the running host below.
+Workers of one swarm or work group may message each other directly, so facts, contracts and review notes move without a round trip through root. A swarm has one bounded `orchestrator` for its invocation; workers and peers cannot coordinate a second swarm. Root stays the top-level authority and alone widens scope, makes owner decisions, accepts, integrates or publishes. Peers share information and settle details inside their assigned scope. Root's side (choosing peers, the brief's `Peers` field) lives in root's dispatch owners; host tools are in the mechanics section for the running host below.
 
 ## What peers may exchange
 
