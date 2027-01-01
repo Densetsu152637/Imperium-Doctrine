@@ -7,7 +7,8 @@ import { settings } from '../../scripts/workflows/profiles.mjs'
 
 const config = await settings('.', 'codex', 'tests/xhost/workflows/tiers.json')
 
-const candidate = { id: 'w1', role: 'implementer', phase: 'Build', brief: 'Build one thing', agentType: 'doctrine:implementer', label: 'build' }
+const candidate = { id: 'w1', role: 'doctrine:implementer', phase: 'Build', brief: 'Build one thing', label: 'build' }
+const actualWorker = { label: 'build', agentType: 'doctrine:implementer', phase: 'Build', brief: 'Build one thing' }
 const valid = async ({ request }) => ({
   decision: request.candidates.length ? 'assign' : 'complete',
   assignments: request.candidates.map(({ id }, order) => ({ id, order })),
@@ -18,7 +19,7 @@ test('coordinator records a complete assignment and worker outcome', async () =>
   const history = []
   const coordinator = createCoordinator({ invocationId: 'run-1', workflow: 'demo', call: valid, record: (item) => history.push(item) })
   await coordinator.plan({ event: 'plan', phase: 'Build', candidates: [candidate] })
-  coordinator.claim('w1', candidate)
+  coordinator.claim('w1', actualWorker)
   coordinator.outcome('w1', true, 'done')
   assert.equal(coordinator.pendingCount, 0)
   assert.deepEqual(history.map(({ event }) => event), ['plan', 'outcome'])
@@ -54,7 +55,7 @@ test('malformed coordinator reply retries once; unavailable callback fails immed
 test('worker execution cannot change the assigned role or enter a recursive coordinator profile', async () => {
   const coordinator = createCoordinator({ invocationId: 'run-5', workflow: 'demo', call: valid })
   await coordinator.plan({ event: 'plan', phase: 'Build', candidates: [candidate] })
-  assert.throws(() => coordinator.claim('w1', { ...candidate, agentType: 'doctrine:orchestrator' }), /does not match/)
+  assert.throws(() => coordinator.claim('w1', { ...actualWorker, agentType: 'doctrine:orchestrator' }), /does not match/)
 })
 
 

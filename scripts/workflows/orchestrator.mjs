@@ -13,7 +13,7 @@ export const coordinationSchema = {
 
 function validateCandidate(candidate, index) {
   if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) throw new Error(`Coordinator candidate ${index} must be an object`)
-  for (const key of ['id', 'role', 'phase', 'brief', 'agentType']) {
+  for (const key of ['id', 'role', 'phase', 'brief']) {
     if (typeof candidate[key] !== 'string' || !candidate[key].trim()) throw new Error(`Coordinator candidate ${index} needs ${key}`)
   }
   if (candidate.isolation != null && typeof candidate.isolation !== 'string') throw new Error(`Coordinator candidate ${index} has invalid isolation`)
@@ -74,7 +74,7 @@ export function createCoordinator({ invocationId, workflow, call, record }) {
       if (!candidate || finished.has(id)) throw new Error(`Unassigned coordinator work: ${id}`)
       if (kind === 'child') {
         if (candidate.child !== actual.child) throw new Error(`Child does not match coordinator assignment: ${id}`)
-      } else if ((candidate.label ?? actual.label) !== actual.label || candidate.agentType !== actual.agentType || candidate.brief !== actual.brief ||
+      } else if ((candidate.label ?? actual.label) !== actual.label || candidate.role !== actual.agentType || candidate.brief !== actual.brief ||
         (candidate.phase ?? null) !== (actual.phase ?? null) || (candidate.isolation ?? null) !== (actual.isolation ?? null)) {
         throw new Error(`Worker does not match coordinator assignment: ${id}`)
       }

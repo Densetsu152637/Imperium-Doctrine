@@ -1,6 +1,6 @@
 ---
 name: orchestrator
-description: "Runs swarms."
+description: "Doctrine coordinator: assigns work."
 tier: specialist
 model: sonnet
 ---
