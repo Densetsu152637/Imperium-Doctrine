@@ -84,7 +84,7 @@ function maskNonCode(source, language) {
       i += 2;
       continue;
     }
-    if (ch === '"' || ch === "'" || (language === 'shell' && ch === '`')) { quote = ch; chars[i] = ' '; continue; }
+    if (ch === '"' || ch === "'" || (language === 'shell' && ch === '`')) { quote = ch; chars[i] = language === 'shell' ? 'q' : ' '; continue; }
     if (language === 'php' && ch === '/' && next === '*') { chars[i] = chars[i + 1] = ' '; i += 1; block = true; continue; }
     if (((language === 'javascript-family' || language === 'php') && ch === '/' && next === '/') ||
         (['python', 'ruby', 'perl', 'php', 'lua', 'powershell', 'shell'].includes(language) && ch === '#') ||
