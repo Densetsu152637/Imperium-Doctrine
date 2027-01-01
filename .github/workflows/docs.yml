@@ -106,6 +106,7 @@ jobs:
       - name: Check workflow golden traces
         run: node scripts/workflow-trace.mjs
       - name: Test code-audit
+        if: ${{ !cancelled() }}
         run: node --test "tests/code-audit/**/*.test.mjs"
       - name: Validate changelog fragments
         run: node scripts/changelog-assemble.mjs --version 0.0.0 --dry-run
