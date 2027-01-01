@@ -61,9 +61,21 @@ function maskSource(source, slug, path) {
       if (depth > 0) errors.push({ offset: start, reason: 'Unterminated block comment; guide check abstained.' });
       continue;
     }
+    if (slug === 'ocaml' && source[index] === '{') {
+      const quotedStart = source.slice(index).match(/^\{([A-Za-z0-9_]*)\|/);
+      if (quotedStart) {
+        const start = index;
+        const closing = `|${quotedStart[1]}}`;
+        const end = source.indexOf(closing, index + quotedStart[0].length);
+        if (end < 0) errors.push({ offset: start, reason: 'Unterminated OCaml quoted string; guide check abstained.' });
+        const limit = end < 0 ? source.length : end + closing.length;
+        while (index < limit) { blank(index); index += 1; }
+        continue;
+      }
+    }
     const quote = source[index];
     const identifierApostrophe = quote === "'" && (/[\p{L}\p{N}_]/u.test(source[index - 1] ?? '') || /[\p{L}_]/u.test(source[index + 1] ?? '') && !source.slice(index + 1, source.indexOf('\n', index) < 0 ? source.length : source.indexOf('\n', index)).includes("'"));
-    if ((quote === '"' || quote === "'") && !identifierApostrophe) {
+    if ((quote === '"' || (quote === "'" && slug !== 'lisp-family')) && !identifierApostrophe) {
       const start = index; let closed = false; blank(index); index += 1;
       while (index < source.length && source[index] !== '\n') {
         const current = source[index]; blank(index); index += 1;
