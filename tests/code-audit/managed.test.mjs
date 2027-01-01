@@ -101,9 +101,9 @@ test('Gradle-only Groovy rule abstains for ordinary Groovy files', () => {
 
 test('Groovy slashy literals are masked while division and task creation remain distinguishable', () => {
   const rule = pack.rules.find((candidate) => candidate.guide === 'groovy');
-  const file = { path: 'build.gradle', source: 'def ratio = total / divisor\ndef pattern = /tasks.create(fake)/\ndef template = $/tasks.create(fake)/$\ntasks.create("real")\n', bytes: 122, language: 'groovy' };
+  const file = { path: 'build.gradle', source: 'def ratio = total / divisor\ndef joined = "prefix" + /tasks.create(fake)/\ndef pattern = /tasks.create(fake)/\ndef template = $/tasks.create(fake)/$\ntasks.create("real")\n', bytes: 160, language: 'groovy' };
   const outcome = analyze(rule, file);
-  assert.deepEqual(outcome.findings.map(({ line }) => line), [4]);
+  assert.deepEqual(outcome.findings.map(({ line }) => line), [5]);
   for (const source of ['def pattern = /unterminated', 'def template = $/unterminated']) {
     const malformed = { path: 'build.gradle', source, bytes: Buffer.byteLength(source), language: 'groovy' };
     const result = analyze(rule, malformed);

@@ -29,7 +29,7 @@ function blankRange(chars, start, end) {
 function startsGroovySlashy(source, index) {
   let previous = index - 1;
   while (previous >= 0 && /\s/.test(source[previous])) previous -= 1;
-  if (previous < 0 || '=([{,:;!&|?~'.includes(source[previous])) return true;
+  if (previous < 0 || '=([{,:;!&|?~+-*%<>'.includes(source[previous])) return true;
   return /(?:\breturn|\bthrow|\bcase|\bassert|->|=~)\s*$/.test(source.slice(Math.max(0, index - 24), index));
 }
 
