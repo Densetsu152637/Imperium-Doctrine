@@ -145,13 +145,7 @@ jobs:
       - name: Compare the copy with its tag
         run: node scripts/tools-sync.mjs --verify
       - name: Check the embedded Tools repository
-        shell: bash
-        run: |
-          if [[ -n "$RELEASE_REF" ]]; then
-            node scripts/check-tools-repo.mjs --release "${RELEASE_REF#release/}"
-          else
-            node scripts/check-tools-repo.mjs
-          fi
+        run: node scripts/check-tools-repo.mjs
       - name: Test embedded Tools repository contracts
         run: node --test "tests/imperium-tools/**/*.test.mjs"
       # A pull request can change the checker, so the base branch's checker compares too, once it has one.

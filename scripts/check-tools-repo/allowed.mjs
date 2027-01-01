@@ -28,7 +28,7 @@ export const MANIFEST_KEYS = {
 };
 export const CATALOGUE_KEYS = {
   claude: {
-    top: { name: null, owner: { name: null }, description: null, plugins: null },
+    top: { name: null, owner: { name: null }, metadata: { description: null }, plugins: null },
     entry: { name: null, source: null, description: null },
   },
   codex: {

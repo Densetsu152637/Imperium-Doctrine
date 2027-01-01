@@ -22,7 +22,7 @@ const OPENAI = `${PLUGIN}/skills/hello/agents/openai.yaml`;
 
 const validFiles = () => ({
   LICENSE: 'A made-up licence.\n',
-  [CLAUDE_MARKET]: { name: 'sample', owner: { name: 'Sample' }, plugins: [{ name: 'sample', source: `./${PLUGIN}` }] },
+  [CLAUDE_MARKET]: { name: 'sample', owner: { name: 'Sample' }, metadata: { description: 'Sample marketplace' }, plugins: [{ name: 'sample', source: `./${PLUGIN}` }] },
   [CODEX_MARKET]: {
     name: 'sample',
     plugins: [
@@ -153,6 +153,7 @@ test('nothing automatic: unlisted keys in each manifest', () => {
 
 test('nothing automatic: unlisted keys in each catalogue, at the top, in an entry and nested', () => {
   expectProblem(edited(CLAUDE_MARKET, (c) => (c.hooks = {})), `${CLAUDE_MARKET}: nothing automatic: key "hooks"`);
+  expectProblem(edited(CLAUDE_MARKET, (c) => (c.metadata.hooks = {})), `${CLAUDE_MARKET}: nothing automatic: key "metadata.hooks"`);
   expectProblem(edited(CLAUDE_MARKET, (c) => (c.plugins[0].mcpServers = {})), `${CLAUDE_MARKET}: nothing automatic: key "mcpServers"`);
   expectProblem(edited(CODEX_MARKET, (c) => (c.commands = [])), `${CODEX_MARKET}: nothing automatic: key "commands"`);
   expectProblem(edited(CODEX_MARKET, (c) => (c.plugins[0].source.ref = 'x')), `${CODEX_MARKET}: nothing automatic: key "source.ref"`);

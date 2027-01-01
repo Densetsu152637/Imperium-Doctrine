@@ -64,15 +64,17 @@ test('the command line writes the outputs of both lanes and fails the gate close
     rmSync(dir, { recursive: true, force: true });
   }
   assert.equal(run('gate', { NEEDS: JSON.stringify(needsOf(green)) }).status, 0);
-  const cancelled = run('gate', { NEEDS: JSON.stringify(needsOf({ ...green, python: 'cancelled' })) });
+  const cancelled = run('gate', { NEEDS: JSON.stringify(needsOf({ ...green, tools: 'cancelled' })) });
   assert.equal(cancelled.status, 1);
-  assert.match(cancelled.stdout, /gate failed: python: cancelled/);
+  assert.match(cancelled.stdout, /gate failed: tools: cancelled/);
   for (const NEEDS of ['', 'not json', '{}', 'null']) assert.equal(run('gate', { NEEDS }).status, 1, NEEDS);
   for (const command of ['nope', 'constructor']) assert.equal(run(command, {}).status, 2, command);
 });
 
-test('the gate fails when the python job is missing or skipped', () => {
-  const others = Object.fromEntries(Object.entries(green).filter(([name]) => name !== 'python'));
-  assert.deepEqual(checkGate({ needs: needsOf(others) }), { ok: false, error: ['python: missing'] });
-  assert.ok(!checkGate({ needs: needsOf({ ...others, python: 'skipped' }) }).ok);
+test('the gate fails when the Tools job is missing, skipped or failed', () => {
+  const others = Object.fromEntries(Object.entries(green).filter(([name]) => name !== 'tools'));
+  assert.deepEqual(checkGate({ needs: needsOf(others) }), { ok: false, error: ['tools: missing'] });
+  for (const result of ['skipped', 'failure']) {
+    assert.ok(!checkGate({ needs: needsOf({ ...others, tools: result }) }).ok, result);
+  }
 });
