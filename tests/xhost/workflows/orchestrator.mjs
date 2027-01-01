@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { runPortable } from '../../../scripts/workflows/runner.mjs'
-import { settings } from '../../../scripts/workflows/profiles.mjs'\nimport { loadOrchestration } from '../../../scripts/orchestrations/contracts.mjs'
+import { settings } from '../../../scripts/workflows/profiles.mjs'
+import { loadOrchestration } from '../../../scripts/orchestrations/contracts.mjs'
 
 const config = await settings('.', 'codex', 'tests/xhost/workflows/tiers.json')
 const cases = [
@@ -127,4 +128,43 @@ test('roadmap child work returns a terminal outcome in coordinator history', asy
   })
   assert.equal(run.error, null, run.error)
   assert.ok(run.coordination && run.coordination.some((item) => item.event === 'outcome' && ['completed', 'failed'].includes(item.status)))
+})
+
+
+test('custom roadmap child scriptPath matches its assigned identity before the child starts', async () => {
+  const fixture = loadOrchestration('.', 'swarm-roadmap').fixture
+  const argsFor = (implementNode) => ({
+    ...fixture.args, only: ['EX/1'], tier: 2, zerg: true, implementNode,
+  })
+  const requests = []
+  const accepted = await runPortable('swarm-roadmap', argsFor({ scriptPath: 'workflows/implement-node.js' }), {
+    mode: 'fake', config,
+    coordinator: async ({ request }) => { requests.push(request); return answer(request) },
+  })
+  assert.equal(accepted.error, null, accepted.error)
+  assert.equal(requests.flatMap(({ candidates }) => candidates ?? []).find((item) => item.child)?.child, 'workflows/implement-node.js')
+  assert.ok(accepted.children?.some((child) => child.resolved))
+  assert.ok(accepted.calls.some((call) => call.name === 'implement-node'))
+
+  for (const implementNode of [
+    { scriptPath: 'workflows/implement-node.js', extra: true },
+    { scriptPath: '../scripts/workflows/runner.mjs' },
+  ]) {
+    const rejected = await runPortable('swarm-roadmap', argsFor(implementNode), {
+      mode: 'fake', config, coordinator: async ({ request }) => answer(request),
+    })
+    assert.equal(rejected.calls.some((call) => call.name === 'implement-node'), false)
+    assert.equal(rejected.coordination?.some((event) => event.event === 'outcome' && event.status === 'completed'), false)
+  }
+
+  const unplanned = await runPortable('swarm-roadmap', argsFor({ scriptPath: 'workflows/implement-node.js' }), {
+    mode: 'fake', config,
+    coordinator: async ({ request }) => ({
+      decision: 'assign',
+      assignments: [{ id: 'unplanned-child-id', order: 0 }],
+      summary: 'assign unoffered child',
+    }),
+  })
+  assert.equal(unplanned.children?.length ?? 0, 0)
+  assert.equal(unplanned.calls.some((call) => call.name === 'implement-node'), false)
 })

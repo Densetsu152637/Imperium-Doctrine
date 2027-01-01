@@ -1,6 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createCoordinator } from '../../scripts/workflows/orchestrator.mjs'
+import { runPortable } from '../../scripts/workflows/runner.mjs'
+import { settings } from '../../scripts/workflows/profiles.mjs'
+
+const config = await settings('.', 'codex', 'tests/xhost/workflows/tiers.json')
 
 const candidate = { id: 'w1', role: 'implementer', phase: 'Build', brief: 'Build one thing', agentType: 'doctrine:implementer', label: 'build' }
 const valid = async ({ request }) => ({
@@ -65,4 +69,30 @@ test('unplanned child work and merge-authority fields are rejected', async () =>
   const assigned = createCoordinator({ invocationId: 'run-7', workflow: 'demo', call: valid })
   await assigned.plan({ event: 'plan', phase: 'Build', candidates: [candidate] })
   assert.throws(() => assigned.claim('unplanned-child', { child: 'implement-node' }, 'child'), /Unassigned/)
+})
+
+test('same-process concurrent invocations keep distinct IDs when the clock is constant', async () => {
+  const originalNow = Date.now
+  const ids = []
+  const run = () => runPortable('innovate', { problem: 'p', lenses: ['one'] }, {
+    mode: 'fake', config,
+    coordinator: async ({ request }) => {
+      ids.push(request.invocationId)
+      return {
+        decision: 'assign',
+        assignments: request.candidates.map(({ id }, order) => ({ id, order })),
+        summary: 'assigned',
+      }
+    },
+  })
+  let results
+  Date.now = () => 1700000000000
+  try {
+    results = await Promise.all([run(), run()])
+  } finally {
+    Date.now = originalNow
+  }
+  assert.ok(results.every((item) => item.error === null))
+  assert.ok(ids.length >= 2)
+  assert.equal(new Set(ids).size, 2)
 })
