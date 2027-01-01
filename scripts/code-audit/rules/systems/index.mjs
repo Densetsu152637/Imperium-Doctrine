@@ -31,7 +31,7 @@ function maskCommentsAndStrings(source, guide) {
   const blockComment = ['c', 'cpp', 'rust', 'zig', 'd'].includes(guide);
   let index = 0;
   while (index < source.length) {
-    if (source.startsWith(lineComment, index)) {
+    if (source.startsWith(lineComment, index) && !(guide === 'nim' && source.startsWith('#[', index))) {
       const end = source.indexOf('\n', index);
       blank(index, end < 0 ? source.length : end);
       index = end < 0 ? source.length : end;
@@ -43,10 +43,67 @@ function maskCommentsAndStrings(source, guide) {
       index = end < 0 ? source.length : end;
       continue;
     }
+    if (guide === 'nim' && source.startsWith('#[', index)) {
+      const start = index; let depth = 1; index += 2;
+      while (index < source.length && depth > 0) {
+        if (source.startsWith('#[', index)) { depth += 1; index += 2; }
+        else if (source.startsWith(']#', index)) { depth -= 1; index += 2; }
+        else index += 1;
+      }
+      if (depth > 0) return { source: output.join(''), error: { line: source.slice(0, start).split('\n').length, reason: 'Unterminated nested comment; rule abstained.' } };
+      blank(start, index); continue;
+    }
+    if (guide === 'd' && source.startsWith('/+', index)) {
+      const start = index; let depth = 1; index += 2;
+      while (index < source.length && depth > 0) {
+        if (source.startsWith('/+', index)) { depth += 1; index += 2; }
+        else if (source.startsWith('+/', index)) { depth -= 1; index += 2; }
+        else index += 1;
+      }
+      if (depth > 0) return { source: output.join(''), error: { line: source.slice(0, start).split('\n').length, reason: 'Unterminated nested comment; rule abstained.' } };
+      blank(start, index); continue;
+    }
+    const cppRawPrefix = guide === 'cpp' && !/[A-Za-z0-9_]/.test(source[index - 1] ?? '')
+      && ['R"', 'u8R"', 'uR"', 'UR"', 'LR"'].some((prefix) => source.startsWith(prefix, index));
+    if (cppRawPrefix) {
+      const start = index; const header = /^(?:u8|u|U|L)?R"([^ ()\\\t\r\n]{0,16})\(/.exec(source.slice(index, index + 24));
+      if (!header) return { source: output.join(''), error: { line: source.slice(0, start).split('\n').length, reason: 'Unsupported C++ raw string delimiter; rule abstained.' } };
+      const terminator = `)${header[1]}"`; const end = source.indexOf(terminator, index + header[0].length);
+      if (end < 0) return { source: output.join(''), error: { line: source.slice(0, start).split('\n').length, reason: 'Unterminated C++ raw string; rule abstained.' } };
+      index = end + terminator.length; blank(start, index); continue;
+    }
+    if (guide === 'nim' && source.startsWith('"""', index)) {
+      const start = index; const end = source.indexOf('"""', index + 3);
+      if (end < 0) return { source: output.join(''), error: { line: source.slice(0, start).split('\n').length, reason: 'Unterminated Nim multiline string; rule abstained.' } };
+      index = end + 3; blank(start, index); continue;
+    }
+    if (guide === 'd' && source[index] === '`') {
+      const start = index; const end = source.indexOf('`', index + 1);
+      if (end < 0) return { source: output.join(''), error: { line: source.slice(0, start).split('\n').length, reason: 'Unterminated D token string; rule abstained.' } };
+      index = end + 1; blank(start, index); continue;
+    }
+    let rawCursor = !/[A-Za-z0-9_]/.test(source[index - 1] ?? '')
+      ? source.startsWith('br', index) ? index + 2 : source[index] === 'r' ? index + 1 : -1
+      : -1;
+    if (guide === 'rust' && rawCursor >= 0) {
+      while (source[rawCursor] === '#') rawCursor += 1;
+    }
+    const rustRawPrefix = guide === 'rust' && rawCursor >= 0 && source[rawCursor] === '"';
+    if (rustRawPrefix) {
+      const start = index; const header = /^(?:b)?r(#+)?"/.exec(source.slice(index, index + 260));
+      const hashes = header[1] ?? ''; const terminator = `"${hashes}`; const end = source.indexOf(terminator, index + header[0].length);
+      if (end < 0) return { source: output.join(''), error: { line: source.slice(0, start).split('\n').length, reason: 'Unterminated Rust raw string; rule abstained.' } };
+      index = end + terminator.length; blank(start, index); continue;
+    }
     if (blockComment && source.startsWith('/*', index)) {
-      const start = index; const end = source.indexOf('*/', index + 2);
-      if (end < 0) return { source: output.join(''), error: { line: source.slice(0, start).split('\n').length, reason: 'Unterminated block comment; rule abstained.' } };
-      blank(start, end + 2); index = end + 2; continue;
+      const start = index; let depth = 1; index += 2;
+      while (index < source.length && depth > 0) {
+        if (guide === 'rust' && source.startsWith('/*', index)) { depth += 1; index += 2; }
+        else if (source.startsWith('*/', index)) { depth -= 1; index += 2; }
+        else index += 1;
+      }
+      if (depth > 0) return { source: output.join(''), error: { line: source.slice(0, start).split('\n').length, reason: 'Unterminated block comment; rule abstained.' } };
+      blank(start, index); continue;
     }
     const quote = source[index];
     if (quote === '"' || quote === "'") {
@@ -86,9 +143,17 @@ function analyzeSpec(spec, files) {
     for (const match of masked.source.matchAll(spec.pattern)) {
       if (spec.guide === 'c' && /^\s*do\s*\{[\s\S]*\}\s*while\s*\(\s*0\s*\)\s*;?\s*$/.test(match[1])) continue;
       if (spec.guide === 'assembly') {
-        const start = Math.max(0, match.index - 240); const end = Math.min(masked.source.length, match.index + 240);
-        const window = masked.source.slice(start, end);
-        if (!/\.(?:cfi_startproc|seh_proc)/i.test(window) && !/\.(?:cfi_endproc|seh_endproc)/i.test(window)) {
+        const before = masked.source.slice(0, match.index);
+        const lastIndex = (text, pattern) => Array.from(text.matchAll(pattern), (item) => item.index).at(-1) ?? -1;
+        const label = Array.from(before.matchAll(/^\s*([A-Za-z_.$][\w.$]*):\s*$/gm)).at(-1);
+        const cfiStart = lastIndex(before, /\.cfi_startproc\b/ig);
+        const cfiEnd = lastIndex(before, /\.cfi_endproc\b/ig);
+        const hasCfi = label && cfiStart > cfiEnd && cfiStart > label.index;
+        const sehStart = Array.from(before.matchAll(/^\s*\.seh_proc\s+([\w.$]+)/gim)).at(-1);
+        const sehEnd = lastIndex(before, /\.seh_endproc\b/ig);
+        const hasSeh = label && sehStart && sehStart.index > sehEnd && sehStart[1] === label[1];
+        const hasMetadata = hasCfi || hasSeh;
+        if (!hasMetadata) {
           findings.push({ ruleId: spec.id, path: file.path, line: lineAt(file.source, match.index), reason: spec.reason, evidence: 'Recognized frame setup lacks unwind metadata in the bounded nearby source window.', correction: spec.correction }); count += 1;
         }
       } else {

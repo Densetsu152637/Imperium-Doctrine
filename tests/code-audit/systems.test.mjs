@@ -44,4 +44,27 @@ for (const fixture of cases) {
     assert.equal(outcome.perFileApplicability.find((item) => item.path === 'malformed' + fixture.extension).applicable, false);
     assert.equal(outcome.abstentions[0].path, `malformed${fixture.extension}`);
   });
+
+  for (const [index, source] of (fixture.regressions ?? []).entries()) {
+    test(`${fixture.guide} rule respects nested or routine-scoped syntax regression ${index + 1}`, () => {
+      const rule = pack.rules.find((candidate) => candidate.guide === fixture.guide);
+      const file = { path: `regression${fixture.extension}`, source, bytes: Buffer.byteLength(source), language: fixture.guide };
+      const outcome = rule.analyze({ files: [file], graph: { edges: [] }, helpers: {}, options: {} });
+      validateRuleOutcome(pack.id, rule.id, outcome, [file], rule.languages);
+      assert.equal(outcome.findings.length, fixture.guide === 'assembly' ? 1 : 0);
+      if (fixture.guide === 'assembly') assert.equal(outcome.findings[0].line, 8);
+    });
+  }
+
+  for (const [index, source] of (fixture.malformedRegressions ?? []).entries()) {
+    test(`${fixture.guide} rule abstains on unsupported raw string ${index + 1}`, () => {
+      const rule = pack.rules.find((candidate) => candidate.guide === fixture.guide);
+      const file = { path: `unsupported${fixture.extension}`, source, bytes: Buffer.byteLength(source), language: fixture.guide };
+      const outcome = rule.analyze({ files: [file], graph: { edges: [] }, helpers: {}, options: {} });
+      validateRuleOutcome(pack.id, rule.id, outcome, [file], rule.languages);
+      assert.equal(outcome.applicable, false);
+      assert.deepEqual(outcome.findings, []);
+      assert.equal(outcome.abstentions[0].path, file.path);
+    });
+  }
 }
