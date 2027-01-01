@@ -2,7 +2,7 @@ import '../sandbox-home.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { checkStaged, DEPENDENCIES, hasProposal, nextRelease, releaseFragment } from '../../.github/dependency-updates.mjs';
+import { checkStaged, DEPENDENCIES, hasProposal, nextRelease, releaseCommitMessage, releaseFragment } from '../../.github/dependency-updates.mjs';
 
 const repo = 'Densetsu152637/Ratio';
 const current = { version: '0.9.0', commit: 'a'.repeat(40) };
@@ -67,6 +67,12 @@ test('generated PRs contain exactly the expected release fragment and dependency
   for (const paths of [[pin], [ratio.path], [pin, 'changelog.d/update-tools-0-5-1.md'], [pin, ratio.path, 'scripts/other.mjs']]) {
     assert.throws(() => checkStaged(paths, pin, ratio.path), /Unexpected dependency/);
   }
+});
+
+test('Ratio preparation generates the expected commit message without publishing', () => {
+  assert.equal(releaseCommitMessage('ratio', '0.12.0'), 'chore(deps): update ratio to v0.12.0');
+  assert.throws(() => releaseCommitMessage('tools', '0.5.1'), /Invalid dependency/);
+  assert.throws(() => releaseCommitMessage('ratio', '0.12.0-rc.1'), /Invalid dependency/);
 });
 
 test('the Ratio pin consumed by CI has a stable version and an immutable commit', () => {

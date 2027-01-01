@@ -82,6 +82,14 @@ export function releaseFragment(name, version) {
   return { path, text: '---\nsection: Changed\n---\n- Updated the Ratio checks to use ' + version + '.\n' };
 }
 
+/** Return the commit message for an authorized dependency update. */
+export function releaseCommitMessage(name, version) {
+  if (!DEPENDENCIES.includes(name) || typeof version !== 'string' || !SEMVER.test(version)) {
+    throw new Error('Invalid dependency release');
+  }
+  return 'chore(deps): update ' + name + ' to v' + version;
+}
+
 /** Require only the Ratio pin and its release entry in an automated proposal. */
 export function checkStaged(paths, pin, fragment) {
   const expected = new Set([pin, fragment]);
@@ -90,20 +98,20 @@ export function checkStaged(paths, pin, fragment) {
   }
 }
 
-function prepare(pin, release) {
+function prepare(name, pin, release) {
   if (process.env.GH_TOKEN || process.env.GITHUB_TOKEN) throw new Error('Prepare must run without API credentials');
   const current = readJson(pin.path);
   if (!newer(release.version, checkedPin(current).version)) throw new Error('Refusing to downgrade');
   writeFileSync(pin.path, JSON.stringify(release, null, 2) + '\n');
   run('git', 'add', '--', pin.path);
-  const fragment = releaseFragment('ratio', release.version);
+  const fragment = releaseFragment(name, release.version);
   mkdirSync('changelog.d', { recursive: true });
   writeFileSync(fragment.path, fragment.text, { flag: 'wx' });
   run('git', 'add', '--', fragment.path);
   const paths = run('git', 'diff', '--cached', '--name-only', '--no-renames', '-z').split('\0').filter(Boolean);
   checkStaged(paths, pin.path, fragment.path);
   run('git', '-c', 'user.name=github-actions[bot]', '-c', 'user.email=41898282+github-actions[bot]@users.noreply.github.com',
-    'commit', '-m', 'chore(deps): update ' + name + ' to v' + release.version);
+    'commit', '-m', releaseCommitMessage(name, release.version));
 }
 
 function publish(name, pin, release) {
@@ -133,7 +141,7 @@ if (isMain(import.meta.url)) {
   if (!DEPENDENCIES.includes(name)) throw new Error('Unknown dependency');
   const command = process.argv[2];
   if (command === 'plan') plan(name, PINS[name]);
-  else if (command === 'prepare') prepare(PINS[name], checkedPin({ version, commit }));
+  else if (command === 'prepare') prepare(name, PINS[name], checkedPin({ version, commit }));
   else if (command === 'publish') publish(name, PINS[name], checkedPin({ version, commit }));
   else throw new Error('Expected plan, prepare or publish');
 }
