@@ -20,6 +20,8 @@ For gates 1-4 before and 6-7 after publishing, run `workflow release-gates`. Che
 
 For several packages, publish in dependency order (dependencies before their dependents) and confirm each is installable before the next.
 
+For the fragment assembly command and its exact dry-run input list, use the [Imperium-Tools changelog skill](../../plugins/imperium-tools/skills/changelog/SKILL.md) when explicitly invoked. Keep the Doctrine release gates and contribution-manifest reconciliation above: the tool's dry run reads local fragments and reports the proposed inputs; it does not fetch or publish.
+
 ## Release evidence review
 
 The implementer records repository, release branch, version and candidate commit. The independent reviewer marks mismatches failed and missing evidence unverified. Hold publication and give root the next evidence owner.
@@ -102,7 +104,7 @@ Base gates pass on C. P and W are package and web digests. I and A are mobile di
 
 A node PR based on `main` (not a train) also adds exactly one `changelog.d/<node-id-slug>.md` fragment and never edits `CHANGELOG-<x.y>.md`; the release prep assembles the fragments into that file.
 
-The assembler is `node scripts/changelog-assemble.mjs --version <x.y.z> [--root <repo>] [--dry-run]`. It fills the entries in the fixed section order Added, Changed, Fixed, Removed, Security, Docs, then by file name, and exits 0 on success or no fragments, 1 on a bad fragment, 2 on a usage or I/O error. Run it from the project root or pass `--root`. The script is a pinned copy from [Imperium-Tools](https://github.com/Densetsu152637/Imperium-Tools); fix it there.
+The assembler is `node scripts/changelog-assemble.mjs --version <x.y.z> [--root <repo>] [--dry-run]`. It fills the entries in the fixed section order Added, Changed, Fixed, Removed, Security, Docs, then by file name, and exits 0 on success or no fragments, 1 on a bad fragment, 2 on a usage or I/O error. Run it from the project root or pass `--root`. Its dry run reads only the local project tree; it never fetches. The script is a pinned copy from [Imperium-Tools](https://github.com/Densetsu152637/Imperium-Tools); fix it there.
 ## Release-train prep
 
 Use the shared [release-train preparation checklist](train-version.md) before opening the train PR. Root runs it; a leaf may gather evidence. Each file must match the chosen one. Leaving a train does not authorize a release. The version bump still needs [release autonomy](#release-autonomy) or the user's authority, and the release gates apply. Merge the train PR only when its checks are green and the critic has converged on the merge resolutions.
