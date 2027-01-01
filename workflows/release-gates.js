@@ -24,7 +24,8 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  * args (object):
  *   packages     [{ name, repo, version, tag, branch?, dependsOn?, changelog?, pins?, train?, dryRun?, intended?, install?, smoke? }]
  *                  name = unique package name, repo = absolute checkout path, version = the version being released,
- *                  tag = planned tag name; train = optional release/train.json v1 record for train releases. Non-train
+ *                  tag = planned tag name. Each package may omit train for non-train releases. When supplied, train is its
+ *                  release/train.json v1 record. Non-train
  *                  packages keep their existing version/tag contract. branch = release branch (when absent, the branch
  *                  the remote HEAD names), dependsOn = [package names] released before this one, changelog = the
  *                  changelog file to read the heading from, pins = [files that name the version, version-pin tests included],

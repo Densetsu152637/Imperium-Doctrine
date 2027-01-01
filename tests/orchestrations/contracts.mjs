@@ -225,6 +225,15 @@ for (const name of orchestrations) {
     const specs = headerArgSpecs(source);
     assert.ok(specs.ok, specs.problem);
     assert.deepEqual(headerArgProblems(specs.value, contract.args), [], 'args: the header and the contract agree on type and required');
+    if (name === 'release-gates') {
+      const packages = contract.args.properties.packages;
+      const train = packages.items.properties.train;
+      assert.ok(contract.args.required.includes('packages'), 'packages remains a required top-level argument');
+      assert.ok(train, 'train is documented as a package field');
+      assert.ok(!packages.items.required.includes('train'), 'train stays optional per package');
+      assert.deepEqual(train.required, ['schemaVersion', 'baseTag', 'baseCommit', 'nodes']);
+      assert.deepEqual(train.properties.nodes.items.required, ['id', 'commit']);
+    }
   });
 
 
