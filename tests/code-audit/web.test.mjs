@@ -54,6 +54,22 @@ test('SQL and GDScript comments do not make valid literals look malformed', () =
   }
 });
 
+test('SQL SELECT star ignores multiline block comments and preserves string delimiters', () => {
+  const rule = ruleFor('sql');
+  const scenarios = [
+    { source: '/* historical query\nSELECT * FROM old_table;\nstill comment */\nSELECT id FROM accounts;', count: 0 },
+    { source: "SELECT '/* this is a string */' AS note;\nSELECT * FROM accounts;", count: 1, line: 2 },
+    { source: '/* setup */\nSELECT * FROM accounts;', count: 1, line: 2 },
+  ];
+  for (const [index, scenario] of scenarios.entries()) {
+    const files = [{ path: `db/sql-${index}.sql`, source: scenario.source, bytes: Buffer.byteLength(scenario.source), language: 'sql' }];
+    const outcome = rule.analyze({ files, graph: { edges: [] }, helpers: {}, options: {} });
+    validateRuleOutcome(pack.id, rule.id, outcome, files, rule.languages);
+    assert.equal(outcome.findings.length, scenario.count);
+    if (scenario.line) assert.equal(outcome.findings[0].line, scenario.line);
+  }
+});
+
 test('Godot disconnect must match the connected signal owner and callable', () => {
   const rule = ruleFor('godot-scene');
   for (const source of [

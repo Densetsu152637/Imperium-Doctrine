@@ -25,7 +25,7 @@ function mask(source, kind) {
     const line = kind === 'sql' && source.startsWith('--', i);
     const hashLine = kind === 'gd' && source[i] === '#';
     const htmlComment = kind === 'html' && source.startsWith('<!--', i);
-    const block = ['css', 'html'].includes(kind) && source.startsWith('/*', i);
+    const block = ['css', 'html', 'sql'].includes(kind) && source.startsWith('/*', i);
     const slash = ['solidity', 'gd', 'wat'].includes(kind) && source.startsWith('//', i);
     if (line || hashLine || block || slash || htmlComment) { const end = line || hashLine || slash ? source.indexOf('\n', i) : htmlComment ? source.indexOf('-->', i) : source.indexOf('*/', i); const stop = end < 0 ? source.length : line || hashLine || slash ? end : end + (htmlComment ? 3 : 2); for (let j = i; j < stop; j += 1) if (out[j] !== '\n') out[j] = ' '; i = stop; continue; }
     if (["'", '"'].includes(source[i]) || kind === 'wat' && source[i] === '`') { quote = source[i]; out[i++] = ' '; continue; }
@@ -64,6 +64,7 @@ function detect(slug, file) {
 }
 function sourceProblem(slug, source) {
   if (slug === 'css' && source.includes('/*') && source.lastIndexOf('/*') > source.lastIndexOf('*/')) return 'Unterminated CSS comment.';
+  if (slug === 'sql' && hasUnterminatedBlockComment(source)) return 'Unterminated SQL block comment.';
   if (slug === 'sql' && hasUnterminatedString(source, 'sql')) return 'Unterminated SQL string literal.';
   if (slug === 'godot-scene' && hasUnterminatedString(source, 'gd')) return 'Unterminated GDScript string literal.';
   if (slug === 'solidity' || slug === 'webassembly') {
@@ -72,6 +73,17 @@ function sourceProblem(slug, source) {
     if (depth) return 'Unclosed delimiter.';
   }
   return '';
+}
+function hasUnterminatedBlockComment(source) {
+  let quote = ''; let escaped = false; let lineComment = false;
+  for (let i = 0; i < source.length; i += 1) {
+    if (lineComment) { if (source[i] === '\n') lineComment = false; continue; }
+    if (quote) { if (escaped) { escaped = false; continue; } if (source[i] === '\\') { escaped = true; continue; } if (source[i] === quote) quote = ''; continue; }
+    if (source.startsWith('--', i)) { lineComment = true; i += 1; continue; }
+    if (source[i] === "'" || source[i] === '"') { quote = source[i]; continue; }
+    if (source.startsWith('/*', i)) { const end = source.indexOf('*/', i + 2); if (end < 0) return true; i = end + 1; }
+  }
+  return false;
 }
 function hasUnterminatedString(source, kind) {
   let quote = ''; let escaped = false;
