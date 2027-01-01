@@ -1,0 +1,115 @@
+const GUIDES = [
+  { slug: 'haskell', id: 'avoid-partial-functions', title: 'Review partial Haskell operations', heading: 'Safety', expression: /\b(?:head|fromJust|unsafePerformIO)\b|!!/g, reason: 'A known partial operation or unsafe effect escape is referenced.', correction: 'Use total pattern matching or Maybe/Either for partial results; keep effects explicit and avoid unsafePerformIO.' },
+  { slug: 'fsharp', id: 'review-shared-mutation', title: 'Review mutable F# state', heading: 'Safety', expression: /\bmutable\b|\bref\s*\(/g, reason: 'Mutable state is declared or allocated and may need an ownership review.', correction: 'Keep mutation local where practical; synchronize mutable state shared across threads.' },
+  { slug: 'ocaml', id: 'avoid-obj-magic', title: 'Review OCaml type-system escape', heading: 'Safety', expression: /\bObj\s*\.\s*magic\b/g, reason: 'Obj.magic bypasses OCaml type checking.', correction: 'Represent the case with a variant, result, or a typed module boundary.' },
+  { slug: 'elm', id: 'remove-elm-debug', title: 'Review Elm debug calls', heading: 'Safety', expression: /\bDebug\s*\.\s*(?:log|todo|toString)\b/g, reason: 'An Elm Debug function remains in source and blocks optimized production builds.', correction: 'Remove the debug call or replace it with normal application behavior.' },
+  { slug: 'beam', id: 'review-unsafe-term-conversion', title: 'Review unsafe BEAM conversions', heading: 'Safety', expression: /\b(?:String\s*\.\s*to_atom|list_to_atom|binary_to_term)\s*\(/g, reason: 'A BEAM conversion can create atoms from input or decode an external term.', correction: 'Keep untrusted values as strings, use existing atoms, and decode external terms only with an explicit safe option.' },
+  { slug: 'clojure', id: 'avoid-code-reading-api', title: 'Review Clojure code-reading API', heading: 'Safety', expression: /\bclojure\s*\.\s*core\s*\/\s*read-string\b/g, reason: 'clojure.core/read-string can read forms as code.', correction: 'Use clojure.edn/read-string when the input is data.' },
+  { slug: 'lisp-family', id: 'review-reader-evaluation', title: 'Review Lisp reader evaluation', heading: 'Safety', expression: /#\./g, reason: 'The Common Lisp reader-evaluation marker can execute a form while reading.', correction: 'Remove reader evaluation from source or disable *read-eval* when reading untrusted input.' },
+  { slug: 'prolog', id: 'review-dynamic-database-updates', title: 'Review Prolog dynamic updates', heading: 'Safety', expression: /\b(?:assert|asserta|assertz|retract|retractall)\s*\(/g, reason: 'A dynamic database update introduces hidden shared program state.', correction: 'Pass state as predicate arguments where practical, and isolate intentional database updates.' },
+];
+function capability(status, reason) { return Object.freeze({ status, reason }); }
+function makeCapabilities(slug) {
+  return Object.freeze({
+    class: capability('not-applicable', `${slug} guidance is functional-first and does not prescribe class structure by default.`),
+    interface: capability('unsupported', 'This lexical check does not establish public interface quality or consumer substitution.'),
+    inheritance: capability('not-applicable', `${slug} guidance does not prescribe inheritance as a default design.`),
+    standards: capability('partial', 'One guide-specific safety signal is checked in lexically visible source; semantic analysis is unavailable.'),
+    dependencies: capability('unsupported', 'The source record has no verified dependency model for this language.'),
+  });
+}
+export const guideCapabilities = Object.freeze(Object.fromEntries(GUIDES.map(({ slug }) => [slug, makeCapabilities(slug)])));
+const commentRules = {
+  haskell: { line: ['--'], block: ['{-', '-}', true] }, fsharp: { line: ['//'], block: ['(*', '*)', true] },
+  ocaml: { line: [], block: ['(*', '*)', true] }, elm: { line: ['--'], block: ['{-', '-}', true] },
+  beam: { line: ['#', '%', '//'], block: null }, clojure: { line: [';'], block: ['#|', '|#', true] },
+  'lisp-family': { line: [';'], block: ['#|', '|#', true] }, prolog: { line: ['%'], block: ['/*', '*/', false] },
+};
+function languageConfig(slug, path) {
+  if (slug !== 'beam') return commentRules[slug];
+  const extension = path.toLowerCase().split('.').at(-1);
+  if (['erl', 'hrl'].includes(extension)) return { line: ['%'], block: null };
+  if (['ex', 'exs'].includes(extension)) return { line: ['#'], block: null };
+  if (extension === 'gleam') return { line: ['//'], block: null };
+  return null;
+}
+function maskSource(source, slug, path) {
+  const visible = source.split(''); const errors = []; const config = languageConfig(slug, path);
+  if (!config) return { code: visible.join(''), errors: [{ offset: 0, reason: 'Unrecognized source extension for the BEAM dialect; guide check abstained.' }] };
+  const blank = (index) => { if (source[index] !== '\n' && source[index] !== '\r') visible[index] = ' '; };
+  let index = 0;
+  while (index < source.length) {
+    const lineMarker = config.line.find((marker) => source.startsWith(marker, index)
+      && !(marker === '--' && /[!#$%&*+./<=>?@\\^|~:-]/.test(source[index + marker.length] ?? '')));
+    if (lineMarker) { while (index < source.length && source[index] !== '\n') { blank(index); index += 1; } continue; }
+    const [blockStart, blockEnd, nested] = config.block ?? [];
+    if (blockStart && source.startsWith(blockStart, index)) {
+      const start = index; let depth = 1;
+      for (let offset = 0; offset < blockStart.length; offset += 1) blank(index + offset);
+      index += blockStart.length;
+      while (index < source.length && depth > 0) {
+        if (nested && source.startsWith(blockStart, index)) {
+          depth += 1; for (let offset = 0; offset < blockStart.length; offset += 1) blank(index + offset);
+          index += blockStart.length; continue;
+        }
+        if (source.startsWith(blockEnd, index)) {
+          depth -= 1; for (let offset = 0; offset < blockEnd.length; offset += 1) blank(index + offset);
+          index += blockEnd.length; continue;
+        }
+        blank(index); index += 1;
+      }
+      if (depth > 0) errors.push({ offset: start, reason: 'Unterminated block comment; guide check abstained.' });
+      continue;
+    }
+    const quote = source[index];
+    const identifierApostrophe = quote === "'" && (/[\p{L}\p{N}_]/u.test(source[index - 1] ?? '') || /[\p{L}_]/u.test(source[index + 1] ?? '') && !source.slice(index + 1, source.indexOf('\n', index) < 0 ? source.length : source.indexOf('\n', index)).includes("'"));
+    if ((quote === '"' || quote === "'") && !identifierApostrophe) {
+      const start = index; let closed = false; blank(index); index += 1;
+      while (index < source.length && source[index] !== '\n') {
+        const current = source[index]; blank(index); index += 1;
+        if (current === '\\' && index < source.length) { blank(index); index += 1; continue; }
+        if (current === quote) { closed = true; break; }
+      }
+      if (!closed) errors.push({ offset: start, reason: 'Unterminated string or character literal; guide check abstained.' });
+      continue;
+    }
+    index += 1;
+  }
+  return { code: visible.join(''), errors };
+}
+function lineAt(source, offset) { let line = 1; for (let index = 0; index < offset; index += 1) if (source[index] === '\n') line += 1; return line; }
+function matchesFor(rule, code, path) {
+  if (rule.slug === 'lisp-family' && !['lisp', 'lsp', 'cl'].includes(path.toLowerCase().split('.').at(-1))) return [];
+  return [...code.matchAll(rule.expression)].filter((match) => {
+    if (rule.slug !== 'beam' || !match[0].startsWith('binary_to_term')) return true;
+    const open = code.indexOf('(', match.index);
+    let depth = 0;
+    for (let index = open; index < code.length; index += 1) {
+      if (code[index] === '(') depth += 1;
+      if (code[index] === ')') depth -= 1;
+      if (depth === 0) return !/\bsafe\b/.test(code.slice(open + 1, index));
+    }
+    return true;
+  });
+}
+function outcomeFor(rule, { files }) {
+  const findings = []; const abstentions = [];
+  const perFileApplicability = files.map((file) => {
+    if (file.language !== rule.slug) return { path: file.path, applicable: false, reason: `Language ${file.language ?? 'unknown'} is outside this rule's declared language.` };
+    const masked = maskSource(file.source, rule.slug, file.path);
+    if (masked.errors.length) {
+      for (const error of masked.errors) abstentions.push({ path: file.path, line: lineAt(file.source, error.offset), reason: error.reason });
+      return { path: file.path, applicable: false, reason: 'Abstained because comments or literals could not be bounded safely.' };
+    }
+    for (const match of matchesFor(rule, masked.code, file.path)) findings.push({ ruleId: rule.id, path: file.path, line: lineAt(file.source, match.index),
+      reason: rule.reason, evidence: `Recognized a guide-specific token pattern in lexically visible ${rule.slug} source; comments and quoted literals are excluded.`, correction: rule.correction });
+    return { path: file.path, applicable: true, reason: 'Lexically bounded source for the declared guide language was checked.' };
+  });
+  const applicable = perFileApplicability.some((item) => item.applicable);
+  return { applicable, reason: applicable ? 'Guide-specific lexical check completed for supported source records.' : 'Abstained: no supported, lexically bounded source record was available.', findings, abstentions, perFileApplicability };
+}
+export default function createRulePack() {
+  const rules = GUIDES.map((guide) => ({ id: guide.id, title: guide.title, severity: 'advisory', guide: guide.slug, reference: guide.heading,
+    languages: [guide.slug], analyze(context) { return outcomeFor(guide, context); } }));
+  return { id: 'guide-functional', version: '1.0.0', title: 'Functional language guides', capabilities: makeCapabilities('functional-language'), rules };
+}
