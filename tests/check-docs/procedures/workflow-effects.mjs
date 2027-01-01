@@ -12,6 +12,7 @@ const effectIds = (name, source) => workflowProblems(`workflows/${name}.js`, sou
   .filter(Boolean);
 const sourceOf = (name) => readFileSync(join(root, 'workflows', `${name}.js`), 'utf8').replace(/\r\n/g, '\n');
 const removeAll = (source, text) => source.split(text).join('');
+const removeAllInsensitive = (source, text) => source.replace(new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), '');
 const ratioSourceOf = (name) => readFileSync(join(root, 'orchestrations', name, 'main.ratio'), 'utf8')
   .replace(/\r\n/g, '\n')
   .replace(/\/\/ doctrine:prompts:begin[\s\S]*?\/\/ doctrine:prompts:end/, '');
@@ -168,6 +169,31 @@ const policyMode = (name, call, scenario) => {
   throw new Error(`workflow has no rendered prompt effect policy: ${name}`)
 }
 
+const reviewRange = `${'a'.repeat(40)}...${'b'.repeat(40)}`
+const reviewEvidence = {
+  reviewedRange: reviewRange,
+  analyzerEvidence: { checks: [], noApplicable: 'No analyzer applies to this fixed fixture.' },
+}
+const reviewFinding = {
+  id: 'D1-1', severity: 'medium', title: 'A supported behavior mismatch', location: 'src/review.js:12',
+  evidence: 'The changed branch returns before applying the documented result.',
+  fix: 'Apply the result before returning from the branch.',
+}
+const reviewScope = {
+  files: 2, summary: 'Updates the review gate and its tests.', securityBoundary: false,
+  dimensions: [{ name: 'tests', focus: 'review-gate behavior' }], ...reviewEvidence,
+}
+const reviewResponse = (opts, disagree = false) => {
+  if (opts.label === 'diffstat') return { insertions: 100, deletions: 100 }
+  if (opts.label === 'scope') return reviewScope
+  if (opts.label === 'find:all' || opts.label === 'find:tests') return { findings: [reviewFinding], ...reviewEvidence }
+  if (opts.label === 'verify' || opts.label === 'verify-correctness' || opts.label === 'verify-impact' || opts.label === 'arbiter') {
+    const real = !(disagree && opts.label === 'verify-impact')
+    return { verdicts: [{ id: reviewFinding.id, real, severity: 'medium', reason: real ? 'The cited path confirms the finding.' : 'This verifier does not reproduce the finding.' }] }
+  }
+  return undefined
+}
+
 export const registerWorkflowEffectTests = ({ test, dryRun, cases, nodes }) => {
   test('Rule 16 checks source restrictions and rejects one-at-a-time policy removals', () => {
     for (const name of Object.keys(mutations)) {
@@ -177,8 +203,9 @@ export const registerWorkflowEffectTests = ({ test, dryRun, cases, nodes }) => {
         const marker = workflowEffectPolicy[field]
         const changed = field === 'buildOnlyCommitOnly'
           ? source.replace('const COMMIT_ONLY = BUILD_ONLY || a.commitOnly', 'const COMMIT_ONLY = a.commitOnly')
-          : removeAll(source, marker)
+          : field === 'synthesisReadonly' ? removeAllInsensitive(source, marker) : removeAll(source, marker)
         assert.notEqual(changed, source, `${name}: negative fixture for ${field} did not alter its source`)
+        if (field === 'synthesisReadonly') assert.equal(changed.toLowerCase().includes(marker.toLowerCase()), false, 'synthesis negative fixture must remove both case-insensitive occurrences')
         const expectedId = effectIdFor[field]
         assert.ok(effectIds(name, changed).includes(expectedId), `${name}: Rule 16 did not report the missing ${field} restriction`)
       }
@@ -251,22 +278,22 @@ export const registerWorkflowEffectTests = ({ test, dryRun, cases, nodes }) => {
       assert.notEqual(changed, synthesisPolicy, `synthesis negative fixture for ${clause} did not alter the marker`)
       assert.ok(promptEffectProblems('swarm-synthesize', changed).some((problem) => problem.includes(synthesisPolicy)), `synthesis policy accepted missing ${clause}`)
     }
-    await capture('review-changes', { repo: 'F:/a', range: `${'a'.repeat(40)}...${'b'.repeat(40)}`, tier: 1 })
-    let disputed = false
-    const conflict = (_prompt, opts) => {
-      if (opts.label?.startsWith('verify-') && !disputed) {
-        disputed = true
-        return { verdicts: [0, 1].map((i) => ({ id: `id${i}`, real: false, severity: 'medium', reason: 'conflicting check' })) }
-      }
-      return undefined
-    }
-    const reviewCalls = await capture('review-changes', { repo: 'F:/a', range: `${'a'.repeat(40)}...${'b'.repeat(40)}`, tier: 2 }, conflict)
-    assert.ok(reviewCalls.some(({ opts }) => opts.label === 'arbiter'), 'conflict path did not capture the arbiter prompt')
+    const tierOneReview = await capture('review-changes', { repo: 'F:/a', range: reviewRange, tier: 1 }, (_prompt, opts) => reviewResponse(opts))
+    assert.ok(tierOneReview.some(({ opts }) => opts.label === 'find:all'), 'tier 1 did not capture its all-dimension critic')
+    assert.ok(tierOneReview.some(({ opts }) => opts.label === 'verify'), 'tier 1 did not capture its verifier')
+    const reviewArgs = { repo: 'F:/a', range: reviewRange, tier: 2, dimensions: ['tests'] }
+    const reviewCalls = await capture('review-changes', reviewArgs, (_prompt, opts) => reviewResponse(opts, true))
+    assert.ok(reviewCalls.some(({ opts }) => opts.label === 'scope'), 'review did not capture an evidence-backed scope')
+    assert.ok(reviewCalls.some(({ opts }) => opts.label === 'find:tests'), 'review did not capture its single test dimension')
+    assert.ok(reviewCalls.some(({ opts }) => opts.label === 'verify-correctness'), 'conflict path missed the first verifier')
+    assert.ok(reviewCalls.some(({ opts }) => opts.label === 'verify-impact'), 'conflict path missed the disagreeing verifier')
+    assert.ok(reviewCalls.some(({ opts }) => opts.label === 'arbiter'), 'same-id verifier conflict did not capture the arbiter prompt')
     const diffstatCalls = await capture('review-changes', {
-      repo: 'F:/a', range: `${'a'.repeat(40)}...${'b'.repeat(40)}`, tier: 2,
-      smallDiff: true, boundaryTouched: false, checksGreen: true,
-    }, (_prompt, opts) => opts.label === 'diffstat' ? { insertions: 100, deletions: 100 } : undefined)
+      ...reviewArgs, smallDiff: true, boundaryTouched: false, checksGreen: true,
+    }, (_prompt, opts) => reviewResponse(opts))
     assert.ok(diffstatCalls.some(({ opts }) => opts.label === 'diffstat'), 'non-self-check smallDiff path did not capture the stat reader prompt')
+    assert.ok(diffstatCalls.some(({ opts }) => opts.label === 'scope'), 'diffstat review did not proceed through evidence-backed scope')
+    assert.ok(diffstatCalls.some(({ opts }) => opts.label === 'find:tests'), 'diffstat review did not reach its test dimension')
     await capture('research', cases.research[0])
     await capture('innovate', cases.innovate[0])
     await capture('triage-ci', cases['triage-ci'][0])

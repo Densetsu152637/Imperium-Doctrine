@@ -211,6 +211,7 @@ const isPushWatch = (file) => file === 'scripts/push-watch.mjs' || file.startsWi
 function selectedAdditionsByHost() {
   const root = fileURLToPath(new URL('../../', import.meta.url));
   return Object.fromEntries(loadRegistry(root).hosts.map((host) => {
+    const runnerPack = host.id === 'codex' || host.id === 'antigravity';
     const selected = selectFiles(host, root).files;
     const skillContents = new Map(selected.filter((file) => file === ASSET_DESIGN_ENTRY)
       .map((file) => [file, readFileSync(join(root, file))]));
