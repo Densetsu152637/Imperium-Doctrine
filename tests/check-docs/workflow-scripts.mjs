@@ -2087,7 +2087,7 @@ const HEAD = 'abc123';
 const trainSha = (digit) => digit.repeat(40);
 const trainRecord = (nodes) => ({ schemaVersion: 1, baseTag: 'v0.13.0-experimental', baseCommit: trainSha('a'), nodes });
 const trainPackage = (nodes, over = {}) => RG('app', { version: `0.13.${nodes.length}`, tag: `v0.13.${nodes.length}-experimental`, train: trainRecord(nodes), ...over });
-const trainFacts = (nodes) => ({ manifestVersion: `0.13.${nodes.length}`, changelogVersion: `0.13.${nodes.length}`, tagExists: false, tagCommit: '', pins: [{ file: 'package.json', version: `0.13.${nodes.length}` }], baseTagCommit: trainSha('a'), latestReleasedTag: 'v0.13.0-experimental', trainRecordCurrent: true, trainNodeIds: [...new Set(nodes.map(({ id }) => id))].sort() });
+const trainFacts = (nodes) => ({ manifestVersion: `0.13.${nodes.length}`, changelogVersion: `0.13.${nodes.length}`, tagExists: false, tagCommit: '', pins: [{ file: 'package.json', version: `0.13.${nodes.length}` }], baseTagCommit: trainSha('a'), latestReleasedTag: 'v0.13.0-experimental', trainRecordCurrent: true, trainNodes: [...new Map(nodes.map((node) => [node.id, node])).values()].sort((a, b) => a.id.localeCompare(b.id)) });
 /** Canned validator facts by label; `over` replaces the reply of one label. */
 const rgReply = (over = {}) => (prompt, opts) => {
   const label = opts.label;
@@ -2147,8 +2147,8 @@ test('release-gates: train arithmetic validates the real workflow, exact release
   for (const [name, changes] of [
     ['wrong target', { package: { version: '0.13.3', tag: 'v0.13.3-experimental' } }],
     ['wrong suffix', { package: { tag: 'v0.13.2-experimental.1' } }],
-    ['omitted ID', { facts: { trainNodeIds: ['APP-1'] } }],
-    ['fabricated ID', { facts: { trainNodeIds: ['APP-1', 'DCT-2', 'FAKE-9'] } }],
+    ['omitted ID', { facts: { trainNodes: [{ id: 'APP-1', commit: trainSha('b') }] } }],
+    ['fabricated ID', { facts: { trainNodes: [...trainFacts(nodes).trainNodes, { id: 'FAKE-9', commit: trainSha('d') }] } }],
     ['stale baseline tag', { facts: { latestReleasedTag: 'v0.12.9-experimental' } }],
     ['base tag peeled elsewhere', { facts: { baseTagCommit: trainSha('d') } }],
     ['stale record ancestry', { facts: { trainRecordCurrent: false } }],
