@@ -1,6 +1,6 @@
 import { collectFiles, SUPPORTED_EXTENSIONS } from './files.mjs';
 import { buildGraph, compareGraphs } from './graph.mjs';
-import { runRules } from './registry.mjs';
+import { guideCoverage, runRules } from './registry.mjs';
 
 export async function analyzeRoot(root, options = {}) {
   const scan = await collectFiles(root, options.limits);
@@ -31,6 +31,7 @@ export async function analyzeRoot(root, options = {}) {
     coverage: {
       supportedExtensions: SUPPORTED_EXTENSIONS,
       languageFamily: 'guide-keyed',
+      guides: guideCoverage(),
       staticLocalImportEdgesOnly: true,
       unresolved: graph.unresolved,
       scanErrors: scan.errors,

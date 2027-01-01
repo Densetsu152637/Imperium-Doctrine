@@ -1,7 +1,16 @@
-import standards from './packs/standards.mjs';
+import * as standards from './packs/standards.mjs';
+import * as structure from '../structure/index.mjs';
+import * as build from '../rules/build/index.mjs';
+import * as dynamic from '../rules/dynamic/index.mjs';
+import * as functional from '../rules/functional/index.mjs';
+import * as managed from '../rules/managed/index.mjs';
+import * as native from '../rules/native/index.mjs';
+import * as systems from '../rules/systems/index.mjs';
+import * as web from '../rules/web/index.mjs';
+import { GUIDE_INVENTORY, buildGuideCoverage } from './guide-coverage.mjs';
 import { sourceFacts, staticImportEdges, unsupportedSyntax } from './evidence.mjs';
 
-const FACTORY_LIST = [standards];
+const FACTORY_MODULES = [standards, structure, build, dynamic, functional, managed, native, systems, web];
 const CAPABILITIES = ['class', 'interface', 'inheritance', 'standards', 'dependencies'];
 const STATUSES = new Set(['supported', 'partial', 'unsupported', 'not-applicable']);
 
@@ -13,6 +22,7 @@ function validatePack(pack) {
   }
   for (const rule of pack.rules) {
     if (!rule || typeof rule.id !== 'string' || !/^[a-z][a-z0-9-]*$/.test(rule.id) || typeof rule.title !== 'string' || !rule.title.trim() || typeof rule.severity !== 'string' || !rule.severity.trim() || typeof rule.analyze !== 'function' || !Array.isArray(rule.languages) || !rule.languages.length || rule.languages.some((language) => typeof language !== 'string' || !/^[a-z][a-z0-9-]*$/.test(language))) throw new TypeError(`Pack ${pack.id} has invalid rule descriptor.`);
+    if (typeof rule.guide !== 'string' || !GUIDE_INVENTORY.includes(rule.guide)) throw new TypeError(`Pack ${pack.id}/${rule.id} must name a known guide.`);
     if (new Set(rule.languages).size !== rule.languages.length) throw new TypeError(`Pack ${pack.id}/${rule.id} repeats a language id.`);
   }
   if (new Set(pack.rules.map((rule) => rule.id)).size !== pack.rules.length) throw new TypeError(`Pack ${pack.id} repeats a rule id.`);
@@ -21,16 +31,21 @@ function validatePack(pack) {
 
 export const helpers = Object.freeze({ sourceFacts, staticImportEdges, unsupportedSyntax });
 /** Validate and instantiate one trusted shipped factory against the stable pack contract. */
-export function defineRulePack(factory) {
+export function defineRulePack(factory, producerGuideCapabilities) {
   if (typeof factory !== 'function') throw new TypeError('Rule pack factory must be a function.');
-  return validatePack(factory({ helpers }));
+  const pack = factory({ helpers });
+  const guideCapabilities = producerGuideCapabilities ?? pack.guideCapabilities;
+  return validatePack({ ...pack, guideCapabilities });
 }
 
-export const rulePacks = Object.freeze(FACTORY_LIST.map(defineRulePack));
+export const rulePacks = Object.freeze(FACTORY_MODULES.map((module) => defineRulePack(module.default, module.guideCapabilities)));
 if (new Set(rulePacks.map((pack) => pack.id)).size !== rulePacks.length) throw new TypeError('Rule registry repeats a pack id.');
+const GUIDE_COVERAGE = Object.freeze(buildGuideCoverage(rulePacks));
+
+export function guideCoverage() { return GUIDE_COVERAGE; }
 
 export function capabilityMatrix() {
-  return rulePacks.map(({ id, version, title, capabilities, rules }) => ({ id, version, title, capabilities, rules: rules.map(({ id: ruleId, title: ruleTitle, severity, languages }) => ({ id: ruleId, title: ruleTitle, severity, languages })) }));
+  return rulePacks.map(({ id, version, title, capabilities, rules }) => ({ id, version, title, capabilities, rules: rules.map(({ id: ruleId, title: ruleTitle, severity, languages, guide, reference }) => ({ id: ruleId, title: ruleTitle, severity, languages, guide, reference: reference ?? null })) }));
 }
 
 function safePath(value) {
@@ -73,7 +88,7 @@ export async function runRules({ files, graph, options = {} }) {
     validateRuleOutcome(pack.id, rule.id, outcome, files, rule.languages);
     const scoped = outcome.findings.map((item) => ({ ...item, ruleId: `${pack.id}/${rule.id}` }));
     findings.push(...scoped);
-    results.push({ packId: pack.id, ruleId: rule.id, applicable: outcome.applicable, reason: outcome.reason, perFileApplicability: outcome.perFileApplicability, findings: scoped, abstentions: outcome.abstentions ?? [] });
+    results.push({ packId: pack.id, ruleId: rule.id, guide: rule.guide, applicable: outcome.applicable, reason: outcome.reason, perFileApplicability: outcome.perFileApplicability, findings: scoped, abstentions: outcome.abstentions ?? [] });
   }
   findings.sort((a, b) => a.path.localeCompare(b.path) || a.line - b.line || a.ruleId.localeCompare(b.ruleId));
   return { results, findings };
