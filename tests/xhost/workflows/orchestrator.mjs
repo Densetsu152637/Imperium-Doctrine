@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { runPortable } from '../../../scripts/workflows/runner.mjs'
-import { settings } from '../../../scripts/workflows/profiles.mjs'\nimport { loadOrchestration } from '../../../scripts/orchestrations/contracts.mjs'
+import { settings } from '../../../scripts/workflows/profiles.mjs'
+import { loadOrchestration } from '../../../scripts/orchestrations/contracts.mjs'
 
 const config = await settings('.', 'codex', 'tests/xhost/workflows/tiers.json')
 const cases = [
