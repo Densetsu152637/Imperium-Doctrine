@@ -111,6 +111,17 @@ test('manifests: name or version differ', () => {
   expectProblem(edited(CODEX, (m) => delete m.version), 'both manifests need a version');
 });
 
+test('matching manifest and marketplace name drift still differs from the plugin folder identity', () => {
+  const drift = 'renamed';
+  const change = {
+    ...edited(CLAUDE, (manifest) => (manifest.name = drift)),
+    ...edited(CODEX, (manifest) => (manifest.name = drift)),
+    ...edited(CLAUDE_MARKET, (catalogue) => (catalogue.plugins[0].name = drift)),
+    ...edited(CODEX_MARKET, (catalogue) => (catalogue.plugins[0].name = drift)),
+  };
+  expectProblem(change, `name "${drift}" does not match plugin folder "${PLUGIN}"`);
+});
+
 test('manifests: versions differ between plugins', () => {
   const second = {
     'plugins/second/.claude-plugin/plugin.json': { name: 'second', version: '2.0.0' },
