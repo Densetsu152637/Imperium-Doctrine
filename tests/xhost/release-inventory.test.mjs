@@ -131,7 +131,7 @@ test('rejects a same-count file replacement and reports both paths', (t) => {
 });
 
 test('checks namespaced Tools and CAS payloads independently from host locks', (t) => {
-  const result = run([...inventories(t), '--plugins', pluginInventory(t)]);
+  const result = run([...inventories(t), '--plugins', pluginInventory(t)], {});
   assert.equal(result.code, 0, result.out);
   assert.match(result.out, /namespaced plugins/);
 });
@@ -143,7 +143,7 @@ test('namespaced plugin inventory rejects missing and renamed entries', (t) => {
   const result = run([...inventories(t), '--plugins', pluginInventory(t, {
     omit: [missing],
     renamed: [[renamed, replacement]],
-  })]);
+  })], {});
   assert.equal(result.code, 1);
   assert.equal(result.out,
     `error: namespaced plugin: missing ${missing}\nerror: namespaced plugin: missing ${renamed}\nerror: namespaced plugin: unexpected ${replacement}\n`);
