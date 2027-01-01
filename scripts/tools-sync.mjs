@@ -3,15 +3,12 @@
 //
 //   node scripts/tools-sync.mjs                      check the base and extra locks and mirror (no network)
 //   node scripts/tools-sync.mjs --verify             verify the mirror against embedded source (offline)
-//   node scripts/tools-sync.mjs --version <x.y.z>    legacy migration: copy a release and rewrite the lock (network)
 //   --root <dir>                                     the checkout to work on; by default the one holding this script
 //
-// Exit 0: passed or updated; 1: the copy, the lock or the source disagree, or the source cannot be read; 2: usage.
+// Exit 0: passed; 1: the copy, the lock or the source disagree, or the source cannot be read; 2: usage.
 // CI also runs this file as it is on the base branch, so it imports nothing but Node.
-import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -20,7 +17,6 @@ export const LOCK = 'scripts/imperium-tools.lock.json';
 export const EXTRA_LOCK = 'scripts/imperium-tools-extra.lock.json';
 const SCHEMA = 'imperium-tools-lock/1';
 const EXTRA_SCHEMA = 'imperium-tools-extra-lock/1';
-const REMOTE = `https://github.com/${REPOSITORY}.git`;
 const SOURCE = 'plugins/imperium-tools/tools';
 const DESTINATION = 'scripts';
 const EMBEDDED_COMMIT = '62785f667a1e4ab78ea6ab6137896c13c8f43f8d';
@@ -206,65 +202,9 @@ export const checkCopy = (root) => {
   return errors.length + extra.length ? fail(...errors, ...extra) : lock;
 };
 
-/** Git sets GIT_DIR and others inside hooks, and they override `-C`: no call may see any of them. */
-const gitEnv = () => Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name)));
-const git = (directory, ...args) =>
-  execFileSync('git', ['-C', directory, ...args], { env: gitEnv(), stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 });
-
-/** Fetch `main` and the release tag into a temporary bare repository, and hand `use` the tag's commit and files. */
-const withRelease = (version, scope, remote, use) => {
-  const directory = mkdtempSync(join(tmpdir(), 'tools-sync-'));
-  try {
-    const fetched = attempt(`cannot read v${version} of ${REPOSITORY}`, () => {
-      git(directory, 'init', '--bare', '--quiet');
-      git(directory, 'fetch', '--quiet', '--no-tags', remote,
-        '+refs/heads/main:refs/heads/main', `+refs/tags/v${version}:refs/tags/v${version}`);
-      return git(directory, 'rev-parse', '--verify', `refs/tags/v${version}^{commit}`).toString().trim();
-    });
-    if (!fetched.ok) return fetched;
-    const commit = fetched.value;
-    const onMain = attempt(`v${version} is not on main of ${REPOSITORY}`, () =>
-      git(directory, 'merge-base', '--is-ancestor', commit, 'refs/heads/main'));
-    if (!onMain.ok) return onMain;
-    const release = attempt(`cannot read files for v${version}`, () => {
-      const roots = [...scope.files, ...scope.directories].map((name) => `${SOURCE}/${name}`);
-      const listed = git(directory, 'ls-tree', '-r', '-z', commit, '--', ...roots).toString().split('\0').filter(Boolean);
-      const files = listed.map((line) => {
-        const [meta, source] = line.split('\t');
-        const [mode, , id] = meta.split(' ');
-        if (!mode.startsWith('100')) throw new Error(`${source} is not a plain file`);
-        const path = `${DESTINATION}${source.slice(SOURCE.length)}`;
-        return { path, source, mode, bytes: git(directory, 'cat-file', 'blob', id) };
-      });
-      return { commit, files: files.sort((a, b) => (a.path < b.path ? -1 : 1)) };
-    });
-    if (!release.ok) return release;
-    const paths = release.value.files.map(({ path }) => path);
-    const missing = missingRoots(paths, scope).map((name) => `the release has no ${SOURCE}/${name}`);
-    const outside = paths.filter((path) => !isCopiedPath(path, scope))
-      .map((path) => `${path} is not a copied path`);
-    if (missing.length || outside.length) return fail(...missing, ...outside);
-    return attempt(`cannot copy v${version}`, () => use(release.value));
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
-};
-
-const lockEntries = (files, extra = false, commit) => Object.fromEntries(files.map(({ path, source, bytes, mode = '100644' }) => {
-  const entry = { source, mode, sha256: hashOf(bytes) };
-  if (extra) {
-    entry.sourceSha256 = entry.sha256;
-    if (path === EXTRA_TRANSFORM_PATH) {
-      entry.transform = EXTRA_ENTRY;
-      entry.sha256 = hashOf(transformedBytes(path, bytes, EXTRA_ENTRY, commit));
-    }
-  }
-  return [path, entry];
-}));
-
 /**
- * Check the copy under `root` and compare its lock with the tagged release on `remote`'s main branch.
- * Return the lock on success or a failure Result if either check fails.
+ * Check the copy under `root` against its embedded source without network access.
+ * Return the lock on success or a failure Result if the source or provenance disagrees.
  */
 export const verifyCopy = (root) => {
   const local = checkCopy(root);
@@ -296,50 +236,14 @@ export const verifyCopy = (root) => {
   return missing.length || extras.length || differences.length ? fail(...missing, ...extras, ...differences) : ok(lock);
 };
 
-/**
- * Copy `version` from `remote` into `root` and rewrite the lock after reading every required release root.
- * Return the new lock on success or a failure Result if the version, release or write fails.
- */
-export const updateCopy = (root, version, { remote = REMOTE } = {}) => {
-  const baseScope = scopeForVersion(version);
-  if (!baseScope) return fail(`not a release version: ${version}`);
-  const includeExtra = hasExtraTools(version);
-  const scope = includeExtra
-    ? { files: [...baseScope.files, ...EXTRA_COPY.files], directories: [...baseScope.directories, ...EXTRA_COPY.directories] }
-    : baseScope;
-  return withRelease(version, scope, remote, ({ commit, files }) => {
-    const baseFiles = files.filter(({ path }) => isCopiedPath(path, baseScope));
-    const extraFiles = includeExtra ? files.filter(({ path }) => isExtraCopiedPath(path)) : [];
-    const lock = { schema: SCHEMA, repository: REPOSITORY, version, commit, files: lockEntries(baseFiles) };
-    const extraLock = {
-      schema: EXTRA_SCHEMA, baseLock: LOCK, repository: REPOSITORY, version, commit,
-      files: lockEntries(extraFiles, true, commit),
-    };
-    [...baseScope.directories, ...EXTRA_COPY.directories]
-      .forEach((name) => rmSync(join(root, DESTINATION, name), { recursive: true, force: true }));
-    if (!includeExtra) EXTRA_COPY.files.forEach((name) => rmSync(join(root, DESTINATION, name), { force: true }));
-    files.forEach(({ path, bytes }) => {
-      mkdirSync(dirname(join(root, path)), { recursive: true });
-      const extra = isExtraCopiedPath(path);
-      writeFileSync(join(root, path), extra ? transformedBytes(path, bytes, path === EXTRA_TRANSFORM_PATH ? EXTRA_ENTRY : undefined, commit) : bytes);
-    });
-    writeFileSync(join(root, LOCK), `${JSON.stringify(lock, null, 2)}\n`);
-    writeFileSync(join(root, EXTRA_LOCK), `${JSON.stringify(extraLock, null, 2)}\n`);
-    return { ...lock, files: { ...lock.files, ...extraLock.files }, baseLock: lock, extraLock };
-  });
-};
-
-const USAGE = 'usage: node scripts/tools-sync.mjs [--verify | --version <x.y.z>] [--root <dir>]';
+const USAGE = 'usage: node scripts/tools-sync.mjs [--verify] [--root <dir>]';
 
 const parseArgs = (argv) => {
   const options = { root: resolve(dirname(fileURLToPath(import.meta.url)), '..'), mode: 'check' };
   for (let index = 0; index < argv.length; index += 1) {
     const [flag, value] = [argv[index], argv[index + 1]];
     if (flag === '--verify' && options.mode === 'check') options.mode = 'verify';
-    else if (flag === '--version' && options.mode === 'check' && value) {
-      Object.assign(options, { mode: 'update', version: value });
-      index += 1;
-    } else if (flag === '--root' && value) {
+    else if (flag === '--root' && value) {
       options.root = resolve(value);
       index += 1;
     } else return fail(USAGE);
@@ -347,18 +251,10 @@ const parseArgs = (argv) => {
   return ok(options);
 };
 
-const MODES = {
-  check: ({ root }) => checkCopy(root),
-  verify: ({ root }) => verifyCopy(root),
-  update: ({ root, version }) => updateCopy(root, version),
-};
-
 export const main = (argv) => {
   const options = parseArgs(argv);
   if (!options.ok) return { code: 2, out: options.error.join('\n') };
-  const result = options.value.mode === 'verify'
-    ? verifyCopy(options.value.root)
-    : MODES[options.value.mode](options.value);
+  const result = options.value.mode === 'verify' ? verifyCopy(options.value.root) : checkCopy(options.value.root);
   if (!result.ok) return { code: 1, out: result.error.join('\n') };
   const { version, commit, files } = result.value;
   return { code: 0, out: `tools-sync ${options.value.mode}: ${Object.keys(files).length} files of ${REPOSITORY} v${version} (${commit})` };
