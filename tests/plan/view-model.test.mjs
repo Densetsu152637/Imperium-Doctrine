@@ -1,3 +1,4 @@
+import '../sandbox-home.mjs';
 // Tests for the repository alias map, --repo, --holds, and what the page works out (`node --test tests/plan`).
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

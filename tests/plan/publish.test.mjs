@@ -1,3 +1,4 @@
+import '../sandbox-home.mjs';
 // The way of a live plan back into Git. Numbers in the names are the acceptance checks. The remote is always a bare
 // repository in the temporary folder, and GitHub is invented.
 import assert from 'node:assert/strict';

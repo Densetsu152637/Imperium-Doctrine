@@ -1,3 +1,4 @@
+import '../sandbox-home.mjs';
 // What lets a dependent start. DB-3 is the dependency, API-7 the dependent. Numbers are the acceptance checks of the change.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

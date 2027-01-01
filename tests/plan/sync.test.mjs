@@ -1,3 +1,4 @@
+import '../sandbox-home.mjs';
 // sync: what it reads, what it proposes and what it may write. Numbers in test names are the acceptance checks of the change.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

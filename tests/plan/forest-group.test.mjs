@@ -1,3 +1,4 @@
+import '../sandbox-home.mjs';
 // `forest group`: deterministic, stable, within the invariants, never slower than one forest per node.
 import assert from 'node:assert/strict';
 import path from 'node:path';

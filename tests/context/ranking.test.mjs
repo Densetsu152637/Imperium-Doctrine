@@ -1,3 +1,4 @@
+import '../sandbox-home.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createIndex, deleteChunk, indexChunk, rank } from '../../plugins/imperium-tools/tools/context/ranking.mjs';

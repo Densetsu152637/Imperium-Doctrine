@@ -1,3 +1,4 @@
+import '../sandbox-home.mjs';
 // The tools start git and gh by absolute path: a program planted in the current folder is not run.
 import '../quiet-git.mjs';
 import assert from 'node:assert/strict';

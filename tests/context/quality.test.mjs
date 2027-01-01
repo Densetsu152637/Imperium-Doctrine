@@ -1,3 +1,4 @@
+import '../sandbox-home.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { capture } from '../../plugins/imperium-tools/tools/context/core.mjs';

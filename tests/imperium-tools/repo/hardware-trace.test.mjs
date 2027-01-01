@@ -1,3 +1,4 @@
+import '../../sandbox-home.mjs';
 // A release must carry the complete offline tool. Hosted Python must discover the suite.
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';

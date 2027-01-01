@@ -1,3 +1,4 @@
+import '../sandbox-home.mjs';
 // A plan without externalPlans behaves byte for byte as it did in 0.2.1: the golden file was written by that release.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

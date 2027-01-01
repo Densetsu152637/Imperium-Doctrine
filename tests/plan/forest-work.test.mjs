@@ -1,3 +1,4 @@
+import '../sandbox-home.mjs';
 // Working per forest, on invented plans.
 import '../quiet-git.mjs';
 import assert from 'node:assert/strict';

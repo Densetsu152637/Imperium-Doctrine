@@ -1,3 +1,4 @@
+import '../sandbox-home.mjs';
 // The fixture questions, answered from recorded engine output everywhere and by a real ast-grep where there is one.
 import assert from 'node:assert/strict';
 import { join } from 'node:path';

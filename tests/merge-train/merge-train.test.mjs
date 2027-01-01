@@ -1,3 +1,4 @@
+import '../sandbox-home.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { classify, halves, makeMerger, parseArgs, provenance, run } from '../../plugins/imperium-tools/tools/merge-train.mjs';

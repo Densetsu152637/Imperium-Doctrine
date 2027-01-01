@@ -1,3 +1,4 @@
+import '../../sandbox-home.mjs';
 // Doctrine uses docs.yml for repository CI and ci.yml as a reusable hardware-trace workflow.
 // The older Tools repository's standalone release workflow is equivalent to docs.yml's guarded dispatch.
 import { test } from 'node:test';

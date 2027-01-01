@@ -1,3 +1,4 @@
+import '../sandbox-home.mjs';
 // merge-check against made-up GitHub answers: what it refuses, what it prints, and that it only reads.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

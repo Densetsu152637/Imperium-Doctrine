@@ -1,3 +1,4 @@
+import '../sandbox-home.mjs';
 // Dependencies on nodes of another repository's plan, with two small repositories: `game` depends on `engine`.
 import '../quiet-git.mjs';
 import assert from 'node:assert/strict';

@@ -1,3 +1,4 @@
+import '../sandbox-home.mjs';
 // The previous release (tests/compat/previous: the plan tool of Imperium-Doctrine 0.17.1, commit d68b0ef) and the current
 // tool as separate processes on one plan folder. From the second release on, this copy is the last tag's.
 // The copy is exact except plan/roadmap-gates.mjs, where one project-specific gate reading is removed.

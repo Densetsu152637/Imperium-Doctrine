@@ -1,3 +1,4 @@
+import '../sandbox-home.mjs';
 // Two spellings of one folder compare equal in retire, and a link never stands for the folder it leads to.
 import assert from 'node:assert/strict';
 import { execSync } from 'node:child_process';

@@ -1,3 +1,4 @@
+import '../sandbox-home.mjs';
 import assert from 'node:assert/strict';
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';

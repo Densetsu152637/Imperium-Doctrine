@@ -1,3 +1,4 @@
+import '../sandbox-home.mjs';
 // Many processes on one plan. Numbers in the names are the acceptance checks of the change.
 import assert from 'node:assert/strict';
 import { fork } from 'node:child_process';

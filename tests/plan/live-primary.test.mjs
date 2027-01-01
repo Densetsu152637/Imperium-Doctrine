@@ -1,3 +1,4 @@
+import '../sandbox-home.mjs';
 import '../quiet-git.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

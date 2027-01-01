@@ -1,3 +1,4 @@
+import '../sandbox-home.mjs';
 import { fileURLToPath } from 'node:url';
 import { evidencePointer } from '../../plugins/imperium-tools/tools/context/pointers.mjs';
 import assert from 'node:assert/strict';

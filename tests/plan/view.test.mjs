@@ -1,3 +1,4 @@
+import '../sandbox-home.mjs';
 // Tests for the page that `plan.mjs view` writes (`node --test tests/plan`). All plans are made up.
 import '../quiet-git.mjs';
 import assert from 'node:assert/strict';

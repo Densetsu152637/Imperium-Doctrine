@@ -1,3 +1,4 @@
+import '../sandbox-home.mjs';
 // Publish and the changes of others on the target branch: it shows them, and never takes one in on its own.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

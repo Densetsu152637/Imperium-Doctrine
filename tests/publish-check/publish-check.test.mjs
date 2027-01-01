@@ -1,3 +1,4 @@
+import '../sandbox-home.mjs';
 // The publish check against real git repositories in a temporary folder: clean tree, reviewed head, claimed paths,
 // pointer against result file, PR body fields, and that nothing is pushed.
 import '../quiet-git.mjs';
