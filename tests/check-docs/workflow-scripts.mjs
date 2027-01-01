@@ -2423,3 +2423,11 @@ test('salvage-leaf: every agent sets model and effort, the ceiling clamps, and m
   assert.equal(bad.result.safeToTransfer, false);
   assert.equal(bad.result.preserved.ok, false);
 });
+
+test('feature swarm coordination markers are present and ordinary procedures remain direct', async () => {
+  const { workflowCoordinationProblems } = await import('../../scripts/check-docs/workflows.mjs');
+  for (const name of ['swarm-review', 'research', 'innovate', 'swarm-roadmap']) {
+    assert.deepEqual(workflowCoordinationProblems(name, readFileSync(join(root, 'workflows', name + '.js'), 'utf8')), [], name);
+  }
+  assert.deepEqual(workflowCoordinationProblems('migrate', "/* Class: procedure. Nesting: none. */\nexport const meta = {}"), []);
+});
