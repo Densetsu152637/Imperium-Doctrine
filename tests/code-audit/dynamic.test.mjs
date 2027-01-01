@@ -10,7 +10,7 @@ const positive = new Map([
   ['typescript-javascript', { path: 'src/a.ts', language: 'javascript-family', source: 'const value = eval(input);' }],
   ['python', { path: 'src/a.py', language: 'python', source: 'value = eval(input)\n' }],
   ['ruby', { path: 'src/a.rb', language: 'ruby', source: 'value = eval(input)\n' }],
-  ['perl', { path: 'src/a.pl', language: 'perl', source: 'my $value = eval $input;\n' }],
+  ['perl', { path: 'src/a.pl', language: 'perl', source: 'my $value = eval($input);\n' }],
   ['php', { path: 'src/a.php', language: 'php', source: '<?php eval($input);' }],
   ['lua', { path: 'src/a.lua', language: 'lua', source: 'local chunk = load(input)\n' }],
   ['powershell', { path: 'src/a.ps1', language: 'powershell', source: 'Invoke-Expression $input\n' }],
@@ -44,6 +44,43 @@ for (const [guide, file] of positive) {
     assert.equal(outcome.perFileApplicability[1].applicable, false);
   });
 }
+
+test('Perl flags parenthesized and whitespace string eval but ignores block eval', () => {
+  const rule = byGuide.get('perl');
+  const file = { path: 'src/eval.pl', language: 'perl', source: 'my $a = eval($input);\nmy $b = eval $other;\nmy $c = eval { risky() };\n' };
+  const outcome = rule.analyze({ files: [file], graph: { edges: [] }, helpers, options: {} });
+  validateRuleOutcome(pack.id, rule.id, outcome, [file], rule.languages);
+  assert.deepEqual(outcome.findings.map((item) => item.line), [1, 2]);
+});
+
+test('PHP flags extract calls but ignores variable, member and function declarations', () => {
+  const rule = byGuide.get('php');
+  const file = { path: 'src/extract.php', language: 'php', source: '$extract = $value;\n$object->extract = $value;\nfunction extract($input) {}\nextract($input);\n' };
+  const outcome = rule.analyze({ files: [file], graph: { edges: [] }, helpers, options: {} });
+  validateRuleOutcome(pack.id, rule.id, outcome, [file], rule.languages);
+  assert.deepEqual(outcome.findings.map((item) => item.line), [4]);
+});
+
+test('near-miss identifiers and block forms stay clear across guide rules', () => {
+  const samples = new Map([
+    ['typescript-javascript', 'const evaluation = 1; const Functionality = "safe";'],
+    ['python', 'evaluation = "safe"'],
+    ['ruby', 'evaluation = "safe"; instance_eval { 1 }'],
+    ['perl', 'my $eval = 1; eval { recover() };'],
+    ['php', '$extract = $value; $object->extract = $value;'],
+    ['lua', 'local loader = "safe"'],
+    ['powershell', 'Invoke-Expressional $value'],
+    ['shell', 'evaluation="$value"'],
+  ]);
+  for (const [guide, source] of samples) {
+    const rule = byGuide.get(guide);
+    const language = positive.get(guide).language;
+    const file = { path: `src/near-${guide}`, language, source };
+    const outcome = rule.analyze({ files: [file], graph: { edges: [] }, helpers, options: {} });
+    validateRuleOutcome(pack.id, rule.id, outcome, [file], rule.languages);
+    assert.equal(outcome.findings.length, 0, `${guide} near miss was flagged`);
+  }
+});
 
 test('comments, literals and unrelated languages stay clear', () => {
   const files = [

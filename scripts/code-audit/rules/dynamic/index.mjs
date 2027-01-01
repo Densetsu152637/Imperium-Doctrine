@@ -3,9 +3,9 @@ import { finding } from '../../core/evidence.mjs';
 const GUIDE_RULES = [
   { guide: 'typescript-javascript', language: 'javascript-family', id: 'unsafe-dynamic-code-ts-js', heading: 'Safety', pattern: /\b(?:eval|Function)\s*\(/g, reason: 'Dynamic code construction can execute text as code.', correction: 'Keep values as data and use a bounded parser or explicit operation map.' },
   { guide: 'python', language: 'python', id: 'unsafe-dynamic-code-python', heading: 'Safety', pattern: /\b(?:eval|exec)\s*\(/g, reason: 'Dynamic evaluation can execute source text at runtime.', correction: 'Use a data parser or explicit operation map instead of evaluating input.' },
-  { guide: 'ruby', language: 'ruby', id: 'unsafe-dynamic-code-ruby', heading: 'Safety', pattern: /\b(?:eval|instance_eval|class_eval|module_eval)\s*(?=\(|\S)/g, reason: 'Dynamic evaluation can execute source text at runtime.', correction: 'Use a fixed dispatch or a parser for the intended data format.' },
-  { guide: 'perl', language: 'perl', id: 'unsafe-dynamic-code-perl', heading: 'Safety', pattern: /\b(?:eval)\s+(?!\{)/g, reason: 'String evaluation can execute source text at runtime.', correction: 'Use a fixed dispatch or a parser; reserve block eval for exception handling.' },
-  { guide: 'php', language: 'php', id: 'unsafe-dynamic-code-php', heading: 'Safety', pattern: /\b(?:eval|extract)\s*\(?/g, reason: 'Dynamic evaluation or variable extraction obscures the input boundary.', correction: 'Use explicit validated fields and a fixed operation map.' },
+  { guide: 'ruby', language: 'ruby', id: 'unsafe-dynamic-code-ruby', heading: 'Safety', pattern: /\b(?:eval|instance_eval|class_eval|module_eval)\s*(?:\(|(?!\{)\S)/g, reason: 'Dynamic evaluation can execute source text at runtime.', correction: 'Use a fixed dispatch or a parser for the intended data format.' },
+  { guide: 'perl', language: 'perl', id: 'unsafe-dynamic-code-perl', heading: 'Safety', pattern: /\beval(?:\s*\(\s*[^)]|\s+(?!\{)\S)/g, reason: 'String evaluation can execute source text at runtime.', correction: 'Use a fixed dispatch or a parser; reserve block eval for exception handling.' },
+  { guide: 'php', language: 'php', id: 'unsafe-dynamic-code-php', heading: 'Safety', pattern: /\beval\s*\(|(?<![$\w>:])\bextract\s*\(/g, reason: 'Dynamic evaluation or variable extraction obscures the input boundary.', correction: 'Use explicit validated fields and a fixed operation map.' },
   { guide: 'lua', language: 'lua', id: 'unsafe-dynamic-code-lua', heading: 'Safety', pattern: /\b(?:load|string\.dump|loadstring)\s*\(/g, reason: 'Loading generated code can execute an untrusted chunk.', correction: 'Parse data and dispatch through fixed functions; sandbox any intentional loader.' },
   { guide: 'powershell', language: 'powershell', id: 'unsafe-dynamic-code-powershell', heading: 'Safety', pattern: /\bInvoke-Expression\b/gi, reason: 'Invoke-Expression interprets a string as PowerShell code.', correction: 'Pass an argument array to the intended command or use splatting.' },
   { guide: 'shell', language: 'shell', id: 'unsafe-dynamic-code-shell', heading: 'Safety', pattern: /(?:^|[;&|]\s*|\b)(?:eval)\s+(?=\S)/g, reason: 'eval reparses expanded text as shell syntax.', correction: 'Use a case dispatch or a Bash array for arguments instead of building command text.' },
@@ -115,7 +115,9 @@ function makeRule(config) {
         }
         const matches = config.language === 'javascript-family'
           ? facts.tokens.flatMap((token, index) => token.type === 'identifier' && ['eval', 'Function'].includes(token.value) && facts.tokens[index + 1]?.value === '(' ? [{ line: token.line }] : [])
-          : [...code.matchAll(config.pattern)].map((match) => ({ line: lineAt(file.source, match.index) }));
+          : [...code.matchAll(config.pattern)]
+            .filter((match) => config.language !== 'php' || !/\bfunction\s*$/i.test(code.slice(code.lastIndexOf('\n', match.index) + 1, match.index)))
+            .map((match) => ({ line: lineAt(file.source, match.index) }));
         for (const match of matches) {
           findings.push(finding({ ruleId: config.id, path: file.path, line: match.line, reason: config.reason,
             evidence: 'A recognized dynamic-code operation appears outside comments and quoted literals.', correction: config.correction }));
