@@ -15,7 +15,7 @@ export const SYSTEMS = Object.freeze({
   full: Object.freeze(FULL_SYSTEMS.filter((os) => !PAUSED_SYSTEMS.includes(os))),
 });
 /** Jobs the gate waits for; the workflow's `gate` job must list exactly these in `needs`. */
-export const JOBS = Object.freeze(['scope', 'docs', 'tools-pin', 'xhost', 'ratio']);
+export const JOBS = Object.freeze(['scope', 'docs', 'hardware-trace', 'tools-pin', 'xhost', 'ratio']);
 const TRAIN_BASE = /^release\/.+/;
 
 export const decideScope = ({ eventName, baseRef } = {}) =>

@@ -58,9 +58,16 @@ test('a docs-only PR traces its trigger, jobs, xhost scope and missing gate depe
   const jobs = new Map(entries.map(([, name, body]) => [name, body]));
   const runner = (name) => /^    runs-on: (.+)$/m.exec(jobs.get(name) ?? '')?.[1];
   const need = (name) => /^    needs: (.+)$/m.exec(jobs.get(name) ?? '')?.[1];
-  assert.deepEqual([...jobs.keys()], ['scope', 'docs', 'tools-pin', 'xhost', 'ratio', 'gate']);
+  assert.deepEqual([...jobs.keys()], ['scope', 'docs', 'hardware-trace', 'tools-pin', 'xhost', 'ratio', 'gate']);
   assert.ok(['scope', 'docs', 'tools-pin', 'ratio'].every((name) => need(name) === undefined));
   assert.ok(['scope', 'docs', 'tools-pin', 'ratio', 'gate'].every((name) => runner(name) === 'ubuntu-latest'));
+  assert.match(jobs.get('hardware-trace'), /uses: \.\/\.github\/workflows\/ci\.yml/);
+  const hardwareTrace = read('.github/workflows/ci.yml');
+  assert.match(hardwareTrace, /^on:\n  workflow_call:\n/m);
+  assert.match(hardwareTrace, /os: \[ubuntu-latest, windows-latest\]/);
+  assert.match(hardwareTrace, /uv python install 3\.12/);
+  assert.match(hardwareTrace, /unittest discover -s \.\.\/\.\.\/\.\.\/tests\/hw_trace/);
+  assert.doesNotMatch(hardwareTrace, /macos-latest|ubuntu-24\.04-arm/);
   assert.equal(need('xhost'), 'scope');
   assert.match(runner('xhost') ?? '', /^\$\{\{ matrix\.os \}\}$/);
   assert.match(jobs.get('scope'), /os: \$\{\{ steps\.decide\.outputs\.os \}\}/);
