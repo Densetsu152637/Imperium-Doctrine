@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "baseTag": "v0.25.1",
+  "baseCommit": "2432e68a408e3e436311261e9894af2303ae8a54",
+  "nodes": [
+    { "id": "AUDIT-CORE", "commit": "efd36fa074c56258c5d16d7819f9305a3511ccc7" },
+    { "id": "AUDIT-RULES-BUILD", "commit": "3b119f5235724ce9de30f5e4514e0f1e89306d00" },
+    { "id": "AUDIT-RULES-DYNAMIC", "commit": "d7e7abd8b2730a725a5aa008b4598415eed91d4d" },
+    { "id": "AUDIT-RULES-FUNCTIONAL", "commit": "86780187baefff609202389b3311915b6fbc9607" },
+    { "id": "AUDIT-RULES-MANAGED", "commit": "8b5d9e4ec70d533dbe9d11b95fb2a39198110c8e" },
+    { "id": "AUDIT-RULES-NATIVE", "commit": "045ba56c5729f881c8dc48de770d42bbf20ce65a" },
+    { "id": "AUDIT-RULES-SYSTEMS", "commit": "8cdc6d5dd75da1e39838865f71325ace09072f86" },
+    { "id": "AUDIT-RULES-WEB", "commit": "e77b0f53e959988eeaa9f10246859b287fde6bb7" },
+    { "id": "AUDIT-SCAN", "commit": "0bac79aa04bb01e20b8a68fb272300eed61f2360" },
+    { "id": "AUDIT-STRUCTURE", "commit": "3e111d1baac3e7c58df90a1efafda42341158397" },
+    { "id": "CODE-AUDIT", "commit": "cf205d513baeda06ac24907fb58cb5b9a6a71683" },
+    { "id": "DCT-EVAL-GRADERS", "commit": "527fb78bb97832e522e259be4bd045778ab741d6" },
+    { "id": "DCT-LANG-BLOOD", "commit": "603a7f903d2270b32b7707951cd1d052b1bcc792" },
+    { "id": "DCT-PROMOTION-POLICY", "commit": "cd5db29a55ead24074e58ebd57e3cc34d51e6004" },
+    { "id": "DCT-TRAIN-VERSION", "commit": "3ab1501ad67c17b2427255c70d9b7029e2595a63" },
+    { "id": "TOOLS-MIRROR", "commit": "be452ebf48be2ca7619ace64c9f5900df681bbc1" },
+    { "id": "TOOLS-PACKAGE", "commit": "d44303cfa2f48e38ba6b95f631a927e142f667da" },
+    { "id": "TOOLS-PLUGIN", "commit": "a7c297084c401b067d78f4b95fbfbcda6265e44b" },
+    { "id": "TOOLS-SKILLS", "commit": "e6e0001ea6c9b63a65fce3c44169edac47d029a4" },
+    { "id": "WF-DCT/LIB", "commit": "bc51d5ee86001b100f6749e9bb3cdf1b196d544b" }
+  ]
+}
