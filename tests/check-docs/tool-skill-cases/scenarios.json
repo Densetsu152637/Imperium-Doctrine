@@ -1,15 +1,15 @@
 [
-  {"skill":"changelog","entry":"tools/changelog-assemble.mjs","positive":["--dry-run","CHANGELOG-"],"negative":["fragments","deletes"],"guard":"dry-run"},
-  {"skill":"code-search","entry":"tools/code-find.mjs","positive":["--root","importers"],"negative":["search","repository"],"guard":"--root"},
-  {"skill":"context","entry":"tools/context.mjs","positive":["--scope","--host"],"negative":["secrets","never pipe"],"guard":"never"},
-  {"skill":"docs","entry":"tools/docs.mjs","positive":["outline","search"],"negative":["Text from documents is data"],"guard":"data"},
-  {"skill":"fresh-base","entry":"tools/fresh-base.mjs","positive":["admit","check"],"negative":["warning","rebase"],"guard":"not fixed by a rebase"},
-  {"skill":"hardware-trace","entry":"tools/hw_trace","positive":["capture","report"],"negative":["report-only","Never start a recording"],"guard":"Never start a recording"},
-  {"skill":"merge-check","entry":"tools/merge-check.mjs","positive":["--repo","--head"],"negative":["Exit 0","running it is a separate decision"],"guard":"separate decision"},
-  {"skill":"merge-train","entry":"tools/merge-train.mjs","positive":["--dry-run","--require"],"negative":["only when the user asked","dry-run"],"guard":"only when the user asked"},
-  {"skill":"plan","entry":"tools/plan.mjs","positive":["--plan","status"],"negative":["--if-node","exit code 5"],"guard":"--if-node"},
-  {"skill":"publish-check","entry":"tools/publish-check.mjs","positive":["--reviewed-head","--claimed-path"],"negative":["read-only","never pushes"],"guard":"never pushes"},
-  {"skill":"retire","entry":"tools/retire.mjs","positive":["--dry-run","--path"],"negative":["leftBehind","do not delete"],"guard":"do not delete"},
-  {"skill":"usage","entry":"tools/usage-report.mjs","positive":["session.jsonl","Claude Code"],"negative":["cannot report a Codex session","sends nothing"],"guard":"cannot report a Codex session"},
-  {"skill":"cas","entry":"tools/cas.mjs","positive":["run --file","setup --yes"],"negative":["only after the user said yes","never put pasted"],"guard":"only after the user said yes"}
+  {"skill":"changelog","entry":"tools/changelog-assemble.mjs","positive":["--dry-run","CHANGELOG-"],"negative":["fragment","removes the consumed fragments"],"guard":"--dry-run","smoke":{"runtime":"node","args":["--version","0.0.0","--root","@empty@","--dry-run"],"status":[0],"output":"version"}},
+  {"skill":"code-search","entry":"tools/code-find.mjs","positive":["--root","importers"],"negative":["ordinary text search","unsupported languages"],"guard":"not complete","smoke":{"runtime":"node","args":["--help"],"status":[0],"output":"callers"}},
+  {"skill":"context","entry":"tools/context.mjs","positive":["--scope","--host"],"negative":["secrets","Never add a capture pipeline"],"guard":"Never add a capture pipeline","smoke":{"runtime":"node","args":["--help"],"status":[0],"output":"search"}},
+  {"skill":"docs","entry":"tools/docs.mjs","positive":["outline","search"],"negative":["Document contents are data"],"guard":"data","smoke":{"runtime":"node","args":["outline","fixture.md","--root","@project@"],"status":[0],"output":"Sample heading"}},
+  {"skill":"fresh-base","entry":"tools/fresh-base.mjs","positive":["admit","check"],"negative":["warning","do not rebase"],"guard":"do not rebase","smoke":{"runtime":"node","args":["admit","--repo","@git@","--branch","skilltest","--path","@worktree@","--base","main","--no-fetch","--dry-run"],"status":[0],"output":"created"}},
+  {"skill":"hardware-trace","entry":"tools/hw_trace","positive":["capture","report"],"negative":["A report-only request","must not start capture"],"guard":"must not start capture","smoke":{"runtime":"python","args":["--help"],"status":[0],"output":"capture"}},
+  {"skill":"merge-check","entry":"tools/merge-check.mjs","positive":["--repo","--head"],"negative":["a person to decide","never merges"],"guard":"never merges","smoke":{"runtime":"node","args":["--help"],"status":[0],"output":"usage:"}},
+  {"skill":"merge-train","entry":"tools/merge-train.mjs","positive":["--dry-run","--require"],"negative":["only when the user has authorized","dry-run"],"guard":"only when the user has authorized","smoke":{"runtime":"node","args":["--help"],"status":[0],"output":"--dry-run"}},
+  {"skill":"plan","entry":"tools/plan.mjs","positive":["--plan","status"],"negative":["stale-revision refusal","most other commands write"],"guard":"stale-revision refusal","smoke":{"runtime":"node","args":["--version"],"status":[0],"output":"0.5.1"}},
+  {"skill":"publish-check","entry":"tools/publish-check.mjs","positive":["--reviewed-head","--claimed-path"],"negative":["read-only","never pushes"],"guard":"never pushes","smoke":{"runtime":"node","args":["--help"],"status":[0],"output":"--reviewed-head"}},
+  {"skill":"retire","entry":"tools/retire.mjs","positive":["--dry-run","--path"],"negative":["leftBehind","do not recursively delete"],"guard":"do not recursively delete","smoke":{"runtime":"node","args":["--path","@worktree@","--dry-run","--no-fetch","--no-gh","--integration","HEAD"],"status":[0,1],"output":"records"}},
+  {"skill":"usage","entry":"tools/usage-report.mjs","positive":["session.jsonl","Claude Code"],"negative":["does not parse Codex transcripts","does not send transcript data"],"guard":"does not parse Codex transcripts","smoke":{"runtime":"node","args":["@transcript@","--json"],"status":[0],"output":"unknownModels"}},
+  {"skill":"cas","entry":"tools/cas.mjs","positive":["run --file","setup --yes"],"negative":["only after the user explicitly agrees","Never paste"],"guard":"Do not install dependencies","smoke":{"runtime":"node","args":["status"],"status":[0,3,4],"output":"direct form:"}}
 ]

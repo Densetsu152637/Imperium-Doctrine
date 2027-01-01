@@ -2,8 +2,9 @@ import '../sandbox-home.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const testFile = fileURLToPath(import.meta.url);
@@ -20,6 +21,37 @@ function skillPath(pluginRoot, name) {
 function textIncludesAll(body, signals, label) {
   const normal = fold(body);
   for (const signal of signals) assert.ok(normal.includes(fold(signal)), `${label} is missing scenario evidence: ${signal}`);
+}
+
+function treeSnapshot(directory) {
+  const rows = [];
+  const walk = (current) => {
+    for (const entry of readdirSync(current, { withFileTypes: true }).toSorted((a, b) => a.name.localeCompare(b.name))) {
+      const full = join(current, entry.name);
+      const path = relative(directory, full).split(sep).join('/');
+      if (entry.isDirectory()) {
+        rows.push(`${path}/`);
+        walk(full);
+      } else {
+        assert.ok(entry.isFile(), `unexpected fixture filesystem entry: ${path}`);
+        rows.push(`${path}:${readFileSync(full).toString('base64')}`);
+      }
+    }
+  };
+  walk(directory);
+  return rows.join('\n');
+}
+
+function run(command, args, cwd, env, label) {
+  const child = spawnSync(command, args, { cwd, env, encoding: 'utf8', timeout: 15000, windowsHide: true });
+  assert.ifError(child.error, `${label}: child process launched`);
+  return { status: child.status, out: `${child.stdout ?? ''}\n${child.stderr ?? ''}` };
+}
+
+function git(cwd, args) {
+  const child = spawnSync('git', ['-C', cwd, ...args], { cwd, encoding: 'utf8', timeout: 15000, windowsHide: true });
+  assert.ifError(child.error, `git ${args.join(' ')} launched for temporary fixture`);
+  assert.equal(child.status, 0, `git ${args.join(' ')} succeeded in temporary fixture: ${child.stderr}`);
 }
 
 test('both marketplace hosts expose the two tool plugins and resolve skills from installed plugin roots', () => {
@@ -72,6 +104,11 @@ test('every top-level CLI and CAS entrypoint has exactly one dedicated discovera
   assert.deepEqual(expectedCliFiles, userFacingCliFiles,
     'a new or missing top-level user-facing CLI must be paired with a skill scenario');
   assert.ok(existsSync(join(toolsRoot, 'tools/hw_trace/README.md')), 'hardware-trace scenario points at its documented Python entrypoint');
+  const toolSkills = readdirSync(join(toolsRoot, 'skills'), { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name).toSorted();
+  const caseSkills = scenarios.filter((item) => item.skill !== 'cas').map((item) => item.skill).toSorted();
+  assert.deepEqual(caseSkills, toolSkills, 'every installed Imperium Tools skill has exactly one scenario');
+  assert.deepEqual(readdirSync(join(casRoot, 'skills'), { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name), ['cas'],
+    'the separate CAS plugin has one dedicated skill');
   assert.equal(scenarios.filter((item) => item.skill === 'cas').length, 1, 'CAS has one separate plugin skill');
   assert.equal(scenarios.length, 13, 'twelve tools plus the separate CAS command are covered');
   assert.equal(new Set(scenarios.map((item) => item.skill)).size, scenarios.length, 'skill names are unique');
@@ -88,7 +125,69 @@ for (const item of scenarios) {
     textIncludesAll(skill, item.negative, `${item.skill} negative control`);
     textIncludesAll(skill, [item.guard], `${item.skill} refusal or limitation`);
     assert.ok(skill.includes(item.entry.replaceAll('\\', '/')), `${item.skill} names its exact tool entrypoint`);
-    assert.match(skill, /two folders above this skill|two directories above this skill|two folders above the installed skill|two levels above the installed skill|two folders above this skill's folder|two folders above the installed skill's folder/i,
+    assert.match(skill, /two folders above this skill|two directories above this skill|two folders above the installed skill|two levels above the installed skill|two folders above this skill's folder|two folders above the installed skill's folder|parent of the parent of this installed skill directory|parent of the parent of this installed skill's directory/i,
       `${item.skill} explains the host-neutral fallback when CLAUDE_PLUGIN_ROOT is absent`);
   });
 }
+
+test('safe hosted CLI probes work from an unrelated directory and invalid arguments leave fixtures unchanged', () => {
+  const sandbox = mkdtempSync(join(tmpdir(), 'imperium-tool-skills-'));
+  const project = join(sandbox, 'fixture-project');
+  const emptyProject = join(sandbox, 'empty-project');
+  const gitProject = join(sandbox, 'git-project');
+  const worktree = join(sandbox, 'worktree');
+  const config = join(sandbox, 'private-config');
+  mkdirSync(project);
+  mkdirSync(emptyProject);
+  mkdirSync(config);
+  writeFileSync(join(project, 'fixture.js'), 'function Sample() { return 1; }\n', 'utf8');
+  writeFileSync(join(project, 'fixture.md'), '# Sample heading\n\nSynthetic test fixture.\n', 'utf8');
+  writeFileSync(join(project, 'session.jsonl'), '', 'utf8');
+  mkdirSync(gitProject);
+  git(gitProject, ['init', '--quiet', '--initial-branch=main']);
+  writeFileSync(join(gitProject, 'tracked.txt'), 'test fixture\n', 'utf8');
+  git(gitProject, ['-c', 'user.name=Hosted Fixture', '-c', 'user.email=fixture@example.invalid', 'add', 'tracked.txt']);
+  git(gitProject, ['-c', 'user.name=Hosted Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '--quiet', '-m', 'fixture']);
+  git(gitProject, ['worktree', 'add', '--quiet', '-b', 'retire-fixture', worktree, 'HEAD']);
+
+  const env = {
+    ...process.env,
+    HOME: config,
+    LOCALAPPDATA: config,
+    XDG_DATA_HOME: config,
+    PYTHONDONTWRITEBYTECODE: '1',
+  };
+  delete env.CLAUDE_PLUGIN_ROOT;
+  const replace = (value) => value
+    .replaceAll('@sandbox@', sandbox)
+    .replaceAll('@empty@', emptyProject)
+    .replaceAll('@project@', project)
+    .replaceAll('@git@', gitProject)
+    .replaceAll('@worktree@', worktree)
+    .replaceAll('@transcript@', join(project, 'session.jsonl'));
+  const fileBaseline = treeSnapshot(sandbox);
+
+  try {
+    for (const item of scenarios) {
+      const pluginRoot = item.skill === 'cas' ? casRoot : toolsRoot;
+      const probe = item.smoke;
+      assert.ok(probe, `${item.skill} declares a safe hosted probe`);
+      const executable = probe.runtime === 'python'
+        ? (process.platform === 'win32' ? 'python' : 'python3')
+        : process.execPath;
+      const entry = probe.runtime === 'python' ? join(pluginRoot, item.entry) : join(pluginRoot, item.entry);
+      const positive = run(executable, [entry, ...probe.args.map(replace)], sandbox, env, `${item.skill} safe probe`);
+      assert.ok(probe.status.includes(positive.status), `${item.skill} safe probe returned ${positive.status}: ${positive.out}`);
+      assert.ok(positive.out.toLocaleLowerCase('en-US').includes(probe.output.toLocaleLowerCase('en-US')),
+        `${item.skill} safe probe output is recognizable (${probe.output}): ${positive.out}`);
+
+      const negative = run(executable, [entry, '--__imperium_skilltest_invalid__'], sandbox, env, `${item.skill} invalid-usage control`);
+      assert.notEqual(negative.status, 0, `${item.skill} rejects an unknown option`);
+      assert.match(negative.out, /usage|error|invalid|unknown|unexpected|unrecognized|argument/i,
+        `${item.skill} reports rejected usage rather than silently accepting it`);
+    }
+    assert.equal(treeSnapshot(sandbox), fileBaseline, 'safe and rejected probes leave the isolated fixtures byte-for-byte unchanged');
+  } finally {
+    rmSync(sandbox, { recursive: true, force: true });
+  }
+});
