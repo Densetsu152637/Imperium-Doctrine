@@ -103,6 +103,7 @@ def main() -> int:
         ignore = shutil.ignore_patterns(".venv", "__pycache__", ".*_cache", ".hypothesis")
         shutil.copytree(ROOT / TOOL, copy / TOOL, ignore=ignore)
         shutil.copytree(TESTS, copy / "tests" / "cas", ignore=ignore)
+        shutil.copy2(TESTS.parent / "sandbox-home.mjs", copy / "tests" / "sandbox-home.mjs")
         for entry in entries:
             if SYSTEM not in entry["systems"]:
                 continue
