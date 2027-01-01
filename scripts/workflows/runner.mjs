@@ -7,6 +7,13 @@ import { request } from './profiles.mjs'
 import { openTree, inspectTree, finishTree } from './isolation.mjs'
 import { coordinationSchema, createCoordinator, isCoordinationCall, normalizeWorkMarker } from './orchestrator.mjs'
 
+let invocationSequence = 0
+
+function nextInvocationId(workflow) {
+  invocationSequence++
+  return `${process.pid}-${invocationSequence}-${workflow}`
+}
+
 /** Only trusted, installed workflow scripts may be compiled. Arguments are data, never source. */
 export async function script(root, name) {
   if (!/^[a-z][a-z0-9-]*$/.test(name)) throw new Error('Invalid workflow name')
@@ -24,7 +31,7 @@ async function dispatch(state, context, brief, options) {
     if (coordination.event === 'plan' || coordination.event === 'continue') {
       if (!state.coordinator && coordination.event === 'continue') throw new Error('Coordinator continuation has no invocation plan')
       if (!state.coordinator) {
-        const invocationId = `${context.name}-${process.pid}-${Date.now()}`
+        const invocationId = nextInvocationId(context.name)
         state.coordinator = createCoordinator({ invocationId, workflow: context.name, record: item => state.coordination.push(item), call: async ({ request: coordinationRequest, transcript, attempt }) => {
           if (state.totalCalls >= state.limit) throw new Error('Agent budget exhausted')
           state.totalCalls++
