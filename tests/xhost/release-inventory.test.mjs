@@ -28,6 +28,7 @@ const CONFLICT_RULE = 'scripts/check-docs/conflicts.mjs';
 const CLAUDE_ONLY_CHECK_SCRIPTS = ['scripts/check-blood-examples.mjs'];
 const RUNNER_CHECK_SCRIPTS = ['scripts/check-docs/workflow-effects.mjs'];
 const CODE_AUDIT_PATHS = [
+  'scripts/code-audit.mjs',
   'scripts/code-audit/README.md',
   'scripts/code-audit/core/audit.mjs',
   'scripts/code-audit/core/cli.mjs',
@@ -273,7 +274,7 @@ test('the reviewed adjustment matches the actual added paths selected for every 
   const additions = selectedAdditionsByHost();
   for (const host of Object.keys(HOST_COUNTS)) {
     const runnerPack = host === 'codex' || host === 'antigravity';
-    assert.equal(additions[host].length, { 'claude-code': 229, codex: 182, antigravity: 181, generic: 177 }[host], host);
+    assert.equal(additions[host].length, { 'claude-code': 230, codex: 182, antigravity: 181, generic: 177 }[host], host);
     assert.deepEqual(CODE_AUDIT_PATHS.filter((file) => additions[host].includes(file)),
       host === 'claude-code' ? CODE_AUDIT_PATHS : [], `${host} code-audit files`);
     assert.deepEqual(CLAUDE_TRAIN_VERSION_PATHS.filter((file) => additions[host].includes(file)),

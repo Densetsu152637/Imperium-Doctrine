@@ -214,6 +214,7 @@ const CLAUDE_ONLY_CHECK_SCRIPTS = ['scripts/check-blood-examples.mjs'];
 const RUNNER_CHECK_SCRIPTS = ['scripts/check-docs/workflow-effects.mjs'];
 // The Claude package selects the audit CLI and its rules. Other hosts ship the train guide only.
 const CODE_AUDIT_PATHS = [
+  'scripts/code-audit.mjs',
   'scripts/code-audit/README.md',
   'scripts/code-audit/core/audit.mjs',
   'scripts/code-audit/core/cli.mjs',
