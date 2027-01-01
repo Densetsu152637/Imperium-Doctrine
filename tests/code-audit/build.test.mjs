@@ -149,6 +149,50 @@ test('Nix indented strings, CMake bracket comments, and Terraform block comments
   assert.equal(terraform.findings[0].line, 7);
 });
 
+test('CMake long bracket comments and bracket arguments hide embedded commands', () => {
+  const rule = ruleFor('build-systems');
+  const equals = '='.repeat(40);
+  const source = `#[${equals}[\ninclude_directories(commented)\n]${equals}]\nset(note [=[\ninclude_directories(literal)\n]=])\ninclude_directories(real)\n`;
+  const file = fileFor('build-systems', 'CMakeLists.txt', source);
+  const outcome = run(rule, [file]);
+  validateRuleOutcome(pack.id, rule.id, outcome, [file], rule.languages);
+  assert.equal(outcome.findings.length, 1);
+  assert.equal(outcome.findings[0].line, 7);
+});
+
+test('Terraform heredocs and CUDA raw strings hide fake module and launch syntax', () => {
+  const terraformRule = ruleFor('terraform');
+  const terraformFile = fileFor('terraform', 'main.tf', 'locals {\n  text = <<-EOT\nmodule "fake" {\n  source = "https://example.invalid/fake.git"\n}\nEOT\n}\nmodule "real" {\n  source = "https://example.invalid/real.git"\n}\n');
+  const terraform = run(terraformRule, [terraformFile]);
+  validateRuleOutcome(pack.id, terraformRule.id, terraform, [terraformFile], terraformRule.languages);
+  assert.equal(terraform.findings.length, 1);
+  assert.equal(terraform.findings[0].line, 9);
+
+  const cudaRule = ruleFor('gpu-compute');
+  const cudaFile = fileFor('gpu-compute', 'kernel.cu', 'const char* text = u8R"xyz(\" embedded\nrun<<<fakeGrid, fakeBlock>>>(data);\n)xyz";\nrun<<<grid, block>>>(data);\n');
+  const cuda = run(cudaRule, [cudaFile]);
+  validateRuleOutcome(pack.id, cudaRule.id, cuda, [cudaFile], cudaRule.languages);
+  assert.equal(cuda.findings.length, 1);
+  assert.equal(cuda.findings[0].line, 4);
+});
+
+test('unterminated CMake bracket, Terraform heredoc, and CUDA raw string forms abstain', () => {
+  const casesToAbstain = [
+    { guide: 'build-systems', path: 'CMakeLists.txt', source: '#[==[\ninclude_directories(fake)\n' },
+    { guide: 'terraform', path: 'main.tf', source: 'locals { text = <<-EOT\nmodule "fake" {\n source = "https://example.invalid/fake.git"\n}\n' },
+    { guide: 'gpu-compute', path: 'kernel.cu', source: 'const char* text = R"tag(\nrun<<<fakeGrid, fakeBlock>>>(data);\n' },
+  ];
+  for (const item of casesToAbstain) {
+    const rule = ruleFor(item.guide);
+    const file = fileFor(item.guide, item.path, item.source);
+    const outcome = run(rule, [file]);
+    validateRuleOutcome(pack.id, rule.id, outcome, [file], rule.languages);
+    assert.equal(outcome.applicable, false);
+    assert.equal(outcome.findings.length, 0);
+    assert.ok(outcome.abstentions.length > 0);
+  }
+});
+
 test('mixed guide and unsupported inputs preserve one applicability row per file', () => {
   const rule = ruleFor('nix');
   const files = [fileFor('nix', 'flake.nix', 'with pkgs;\n'), fileFor('python', 'script.py', 'with pkgs;\n')];

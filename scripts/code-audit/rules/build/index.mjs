@@ -83,14 +83,70 @@ const EXTENSIONS = {
   'gpu-compute': /\.(?:cu|cuh)$/i,
 };
 
+function cmakeBracketStart(source, index, comment = false) {
+  let cursor = index;
+  if (comment) {
+    if (source[cursor] !== '#') return undefined;
+    cursor += 1;
+  }
+  if (source[cursor] !== '[') return undefined;
+  cursor += 1;
+  const equalsStart = cursor;
+  while (source[cursor] === '=') cursor += 1;
+  if (source[cursor] !== '[') return undefined;
+  const equals = source.slice(equalsStart, cursor);
+  return { end: `]${equals}]`, length: cursor - index + 1 };
+}
+
+function maskTerraformHeredocs(source) {
+  const parts = source.split(/(\r?\n)/);
+  let delimiter;
+  let startLine = 1;
+  let lineNumber = 0;
+  let uncertainLine;
+  for (let index = 0; index < parts.length; index += 2) {
+    const line = parts[index];
+    lineNumber += 1;
+    if (delimiter) {
+      const endPattern = new RegExp(`^\\s*${delimiter}\\s*,?\\s*$`);
+      parts[index] = ' '.repeat(line.length);
+      if (endPattern.test(line)) delimiter = undefined;
+    } else {
+      let quote = false;
+      let escaped = false;
+      let opener;
+      for (let cursor = 0; cursor < line.length; cursor += 1) {
+        const char = line[cursor];
+        if (quote) {
+          if (escaped) escaped = false;
+          else if (char === '\\') escaped = true;
+          else if (char === '"') quote = false;
+        } else if (char === '"') quote = true;
+        else if (char === '#' || line.startsWith('//', cursor)) break;
+        else if (line.startsWith('<<', cursor)) {
+          opener = line.slice(cursor).match(/^<<-?(["']?)([A-Za-z_][A-Za-z0-9_-]*)\1/);
+          break;
+        }
+      }
+      if (opener) { delimiter = opener[2]; startLine = lineNumber; }
+    }
+  }
+  if (delimiter) uncertainLine = startLine;
+  return { source: parts.join(''), uncertainLine };
+}
+
 function sourceLines(source, guide) {
+  const heredoc = guide === 'terraform' ? maskTerraformHeredocs(source) : { source };
+  source = heredoc.source;
   const lines = [];
   let line = '';
   let blockDepth = 0;
   let blockEnd = '*/';
   let quote = '';
   let nixIndentedString = false;
+  let rawStringEnd = '';
   let escaped = false;
+  let uncertainLine = heredoc.uncertainLine;
   const masksStrings = guide !== 'terraform';
   const quoteKinds = guide === 'hdl' ? ['"'] : ['"', "'"];
   const hashComments = ['build-systems', 'config-formats', 'nix', 'terraform'].includes(guide);
@@ -102,6 +158,14 @@ function sourceLines(source, guide) {
     if (char === '\n') {
       lines.push(line);
       line = '';
+      continue;
+    }
+    if (rawStringEnd) {
+      if (source.startsWith(rawStringEnd, index)) {
+        for (let offset = 0; offset < rawStringEnd.length; offset += 1) line += ' ';
+        index += rawStringEnd.length - 1;
+        rawStringEnd = '';
+      } else line += ' ';
       continue;
     }
     if (blockDepth > 0) {
@@ -148,13 +212,35 @@ function sourceLines(source, guide) {
       line += ' ';
       continue;
     }
-    const cmakeBracketComment = guide === 'build-systems' && source[index] === '#' ? source.slice(index, index + 32).match(/^#\[(=*)\[/) : null;
-    if (cmakeBracketComment) {
+    const cmakeComment = guide === 'build-systems' && char === '#' ? cmakeBracketStart(source, index, true) : undefined;
+    if (cmakeComment) {
       blockDepth = 1;
-      blockEnd = `]${cmakeBracketComment[1]}]`;
-      index += cmakeBracketComment[0].length - 1;
+      blockEnd = cmakeComment.end;
+      if (!source.includes(blockEnd, index + cmakeComment.length)) uncertainLine ??= lines.length + 1;
+      index += cmakeComment.length - 1;
       line += ' ';
       continue;
+    }
+    if (guide === 'build-systems' && char === '[') {
+      const bracketArgument = cmakeBracketStart(source, index);
+      if (bracketArgument) {
+        blockDepth = 1;
+        blockEnd = bracketArgument.end;
+        if (!source.includes(blockEnd, index + bracketArgument.length)) uncertainLine ??= lines.length + 1;
+        index += bracketArgument.length - 1;
+        line += ' ';
+        continue;
+      }
+    }
+    if (guide === 'gpu-compute' && ['R', 'u', 'U', 'L'].includes(char)) {
+      const rawString = source.slice(index, index + 26).match(/^(?:u8|u|U|L)?R"([^ ()\\\t\r\n]{0,16})\(/);
+      if (rawString) {
+        rawStringEnd = `)${rawString[1]}"`;
+        if (!source.includes(rawStringEnd, index + rawString[0].length)) uncertainLine ??= lines.length + 1;
+        index += rawString[0].length - 1;
+        line += ' ';
+        continue;
+      }
     }
     if ((hashComments && char === '#') || ((guide === 'terraform' || !hashComments) && char === '/' && next === '/')) {
       while (index < source.length && source[index] !== '\n') index += 1;
@@ -167,7 +253,7 @@ function sourceLines(source, guide) {
     line += char;
   }
   if (line.length > 0 || source.endsWith('\n')) lines.push(line);
-  return lines;
+  return { lines, uncertainLine };
 }
 
 function analyzeGuide({ files }, spec) {
@@ -177,7 +263,12 @@ function analyzeGuide({ files }, spec) {
     if (file.language !== spec.language || !EXTENSIONS[spec.guide].test(file.path)) {
       return { path: file.path, applicable: false, reason: `Path or language is outside the supported ${spec.guide} subset.` };
     }
-    const lines = sourceLines(file.source, spec.guide);
+    const parsed = sourceLines(file.source, spec.guide);
+    const lines = parsed.lines;
+    if (parsed.uncertainLine) {
+      abstentions.push({ path: file.path, line: parsed.uncertainLine, reason: `Abstained: an unterminated ${spec.guide} block literal cannot be interpreted safely.` });
+      return { path: file.path, applicable: false, reason: 'Abstained on an unterminated block literal.' };
+    }
     if (spec.guide === 'terraform' && lines.some((line) => /^\s*source\s*=\s*(?!")/.test(line))) {
       abstentions.push({ path: file.path, reason: 'Abstained: computed module source expressions are not interpreted.' });
       return { path: file.path, applicable: false, reason: 'Abstained on a computed source expression outside the bounded pattern.' };
