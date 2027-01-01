@@ -1,11 +1,18 @@
 import { readFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, relative, resolve, sep } from 'node:path'
 import { metaOf, listOrchestrations, loadOrchestration } from '../orchestrations/contracts.mjs'
 import { fixtureReplies, settle, runWorkflow } from '../orchestrations/runtime.mjs'
 import { command, invoke } from './backend.mjs'
 import { request } from './profiles.mjs'
 import { openTree, inspectTree, finishTree } from './isolation.mjs'
 import { coordinationSchema, createCoordinator, isCoordinationCall, normalizeWorkMarker } from './orchestrator.mjs'
+
+let invocationSequence = 0
+
+function nextInvocationId(workflow) {
+  invocationSequence++
+  return `${process.pid}-${invocationSequence}-${workflow}`
+}
 
 /** Only trusted, installed workflow scripts may be compiled. Arguments are data, never source. */
 export async function script(root, name) {
@@ -16,6 +23,28 @@ export async function script(root, name) {
   return source
 }
 
+function childTarget(root, child) {
+  if (typeof child !== 'string') throw new Error('Invalid child workflow reference')
+  if (!child.trimStart().startsWith('{')) {
+    const name = child.replace(/^doctrine:/, '')
+    if (!/^[a-z][a-z0-9-]*$/.test(name)) throw new Error('Invalid child workflow name')
+    return { identity: name, name }
+  }
+  let descriptor
+  try { descriptor = JSON.parse(child) } catch { throw new Error('Malformed child workflow object') }
+  if (!descriptor || typeof descriptor !== 'object' || Array.isArray(descriptor) || Object.keys(descriptor).length !== 1 ||
+    !Object.hasOwn(descriptor, 'scriptPath') || typeof descriptor.scriptPath !== 'string' || !descriptor.scriptPath.trim()) {
+    throw new Error('Child workflow object must contain only a non-empty scriptPath')
+  }
+  const workflowRoot = resolve(root, 'workflows')
+  const target = resolve(root, descriptor.scriptPath)
+  const rel = relative(workflowRoot, target)
+  if (!rel || rel.startsWith('..') || rel.includes(sep) || !rel.endsWith('.js')) throw new Error('Child scriptPath must identify a trusted workflow file')
+  const name = rel.slice(0, -3)
+  if (!/^[a-z][a-z0-9-]*$/.test(name)) throw new Error('Child scriptPath has an invalid workflow name')
+  return { identity: descriptor.scriptPath, name }
+}
+
 async function dispatch(state, context, brief, options) {
   state.totalCalls ??= 0
   let workId = null
@@ -24,7 +53,7 @@ async function dispatch(state, context, brief, options) {
     if (coordination.event === 'plan' || coordination.event === 'continue') {
       if (!state.coordinator && coordination.event === 'continue') throw new Error('Coordinator continuation has no invocation plan')
       if (!state.coordinator) {
-        const invocationId = `${context.name}-${process.pid}-${Date.now()}`
+        const invocationId = nextInvocationId(context.name)
         state.coordinator = createCoordinator({ invocationId, workflow: context.name, record: item => state.coordination.push(item), call: async ({ request: coordinationRequest, transcript, attempt }) => {
           if (state.totalCalls >= state.limit) throw new Error('Agent budget exhausted')
           state.totalCalls++
@@ -137,6 +166,7 @@ async function runOne(state, name, input, ancestors = [], coordinatorWork = fals
   }
   const context = { name, args, agents: fixtureReplies(fixture, args), trees: new Map(), busy: new Set(), coordinatorWork }
   const childWorkflow = (child, data) => protect(state, async () => {
+    const target = childTarget(root, child)
     let childData = data
     let workId = null
     if (data && typeof data === 'object' && Object.hasOwn(data, 'coordination')) {
@@ -145,12 +175,12 @@ async function runOne(state, name, input, ancestors = [], coordinatorWork = fals
       if (!state.coordinator) throw new Error('Child supplied an unplanned coordination marker')
       workId = marker.id
       childData = marker.data
-      state.coordinator.claim(workId, { child: child.replace(/^doctrine:/, '') }, 'child')
+      state.coordinator.claim(workId, { child: target.identity }, 'child')
     } else if (state.coordinator && !context.coordinatorWork) {
       throw new Error('Coordinated workflow child is missing its assigned work marker')
     }
     try {
-      const run = await runOne(state, child.replace(/^doctrine:/, ''), childData, [...ancestors, name], Boolean(workId) || context.coordinatorWork)
+      const run = await runOne(state, target.name, childData, [...ancestors, name], Boolean(workId) || context.coordinatorWork)
       if (run.error) throw new Error(run.error)
       if (workId) state.coordinator.outcome(workId, true, JSON.stringify(run.result))
       return run.result
