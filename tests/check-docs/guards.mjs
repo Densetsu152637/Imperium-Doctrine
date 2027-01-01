@@ -291,6 +291,21 @@ test('rules: a baseline sentence must appear in a file reachable from the entran
   assert.match(orphan.out, /0 of 1 time\(s\)/);
 });
 
+test('rules: a linked role-bearing support page contributes its rules', () => {
+  const files = {
+    'AGENTS.md': '# A\n\nSee [publication](skills/swarm/train-publication.md).\n',
+    'skills/swarm/train-publication.md': '# Publication\n\nRole: root. Lane: core. Load when: publishing a swarm train.\n\nThe workflow never pushes to a protected branch.\n',
+    ...rules([['skills/swarm/train-publication.md', 'The workflow never pushes to a protected branch.']]),
+  };
+  assert.equal(run(files).code, 0, run(files).out);
+
+  const withoutRole = {
+    ...files,
+    'skills/swarm/train-publication.md': '# Publication\n\nThe workflow never pushes to a protected branch.\n',
+  };
+  assert.match(run(withoutRole).out, /skills\/swarm\/train-publication\.md:1: rule reachable from .* 0 of 1 time\(s\)/);
+});
+
 test('rules: a repeated rule must keep every copy', () => {
   const copy = doc('shared', '\nRoot only; leaves skip.\n');
   const files = {
