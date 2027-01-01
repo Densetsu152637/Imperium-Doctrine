@@ -200,12 +200,18 @@ const GATE3 = {
     tagExists: { type: 'boolean' },
     tagCommit: { type: 'string' },
     pins: { type: 'array', items: { type: 'object', properties: { file: { type: 'string' }, version: { type: 'string' } }, required: ['file', 'version'] } },
+  },
+  required: ['manifestVersion', 'changelogVersion', 'tagExists', 'pins'],
+}
+const TRAIN_GATE3 = {
+  ...GATE3,
+  properties: {
+    ...GATE3.properties,
     baseTagCommit: { type: 'string' },
     latestReleasedTag: { type: 'string' },
     trainRecordCurrent: { type: 'boolean' },
     trainNodes: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, commit: { type: 'string' } }, required: ['id', 'commit'] } },
   },
-  required: ['manifestVersion', 'changelogVersion', 'tagExists', 'pins'],
 }
 const GATE4 = {
   type: 'object',
@@ -303,7 +309,7 @@ const FACTS = (p) => `Package ${p.name} in ${p.repo}, release ${p.version}, plan
 const G = {
   1: (p) => `Gate 1. In ${p.repo}: run a fetch, then report the current branch, the repository's default branch, whether the working tree is clean (no tracked or untracked changes), whether the branch equals its remote branch after the fetch (not behind, not ahead), and the full SHA of the head commit.`,
   2: (p) => `Gate 2. For the head commit of ${p.repo} (report its full SHA as sha), list every check run of every workflow on that exact SHA with the gh CLI (read only), with each run's name and conclusion. List every leg of every job and matrix, not a summary; use an empty conclusion for a run still pending.`,
-  3: (p) => `Gate 3. In ${p.repo}: read the version from the package manifest (manifestVersion) and the newest release heading of ${p.changelog || 'the changelog file'} (changelogVersion, the version string only). ${(p.pins || []).length ? `Read the version each of these files names: ${p.pins.join(', ')} (pins, one entry per file).` : 'Report pins as an empty list.'} ${p.train ? `Read release/train.json. Resolve and peel its baseTag; report the peeled commit as baseTagCommit and the latest released tag for that channel as latestReleasedTag. Verify every listed node commit and baseCommit are ancestors of the release head. Independently enumerate every completed implementation node shipped since baseCommit, including internal nodes, and report sorted distinct {id, commit} pairs as trainNodes; set trainRecordCurrent true only if the record is current and complete. Retries and metadata-only rows do not count.` : ''} Report whether the tag ${p.tag} already exists locally or on the remote (tagExists) and the full SHA it points to (tagCommit, empty when it does not exist). Do not create or move a tag.`,
+  3: (p) => `Gate 3. In ${p.repo}: read the version from the package manifest (manifestVersion) and the newest release heading of ${p.changelog || 'the changelog file'} (changelogVersion, the version string only). ${(p.pins || []).length ? `Read the version each of these files names: ${p.pins.join(', ')} (pins, one entry per file).` : 'Report pins as an empty list.'} ${p.train ? `Read release/train.json. Resolve and peel its baseTag; report the peeled commit as baseTagCommit and the latest released tag for that channel as latestReleasedTag. Verify every listed node commit and baseCommit are ancestors of the release head. Independently enumerate every completed implementation node shipped since baseCommit, including internal nodes, and report sorted distinct {id, commit} pairs as trainNodes; set trainRecordCurrent true only if the record is current and complete. Retries and metadata-only rows do not count. ` : ''}Report whether the tag ${p.tag} already exists locally or on the remote (tagExists) and the full SHA it points to (tagCommit, empty when it does not exist). Do not create or move a tag.`,
   4: (p) => `Gate 4. ${lease} Then, in ${p.repo}, run exactly this command and nothing else: ${p.dryRun}. Report its exit code as exit and the list of files it says it would include as files (one path per entry, as printed). If the command is not allowed to run, set leaseGranted true, exit -1 and files empty.`,
 }
 
@@ -314,6 +320,8 @@ const gateRow = {
   4: (p, r) => eval4(p, r),
 }
 const SCHEMA = { 1: GATE1, 2: GATE2, 3: GATE3, 4: GATE4 }
+const schemaFor = (gate, p) => gate === 3 && p.train ? TRAIN_GATE3 : SCHEMA[gate]
+const allSchemaFor = (p) => p.train ? { ...ALL, properties: { ...ALL.properties, g3: TRAIN_GATE3 } } : ALL
 
 const rows = []
 const ready = new Map()
@@ -329,7 +337,7 @@ if (MODE === 'pre') {
     if (TIER <= 1) {
       const all = await agent(
         `${FACTS(p)} Report facts for gates 1 to 4 in one reply, in the fields g1 to g4. ${G[1](p)} ${G[2](p)} ${G[3](p)} ${dryOk(p.dryRun) ? G[4](p) : 'Gate 4: the command given is not a dry run, so run nothing for it; report leaseGranted true, exit -1 and files empty.'} ${RULES}`,
-        { label: `gates:${p.name}`, phase: 'Gates', schema: ALL, agentType: 'doctrine:validator', model: VALIDATOR, effort: 'low' }
+        { label: `gates:${p.name}`, phase: 'Gates', schema: allSchemaFor(p), agentType: 'doctrine:validator', model: VALIDATOR, effort: 'low' }
       )
       const ctx = { head: all && all.g1 ? all.g1.head : '' }
       for (const g of [1, 2, 3, 4]) mine.push(gateRow[g](p, all ? all[`g${g}`] : null, ctx))
@@ -337,7 +345,7 @@ if (MODE === 'pre') {
       const ctx = { head: '' }
       for (const g of [1, 2, 3, 4]) {
         if (g === 4 && !dryOk(p.dryRun)) { mine.push(eval4(p, null)); continue }
-        const r = await agent(`${FACTS(p)} ${G[g](p)} ${RULES}`, { label: `gate${g}:${p.name}`, phase: 'Gates', schema: SCHEMA[g], agentType: 'doctrine:validator', model: VALIDATOR, effort: 'low' })
+        const r = await agent(`${FACTS(p)} ${G[g](p)} ${RULES}`, { label: `gate${g}:${p.name}`, phase: 'Gates', schema: schemaFor(g, p), agentType: 'doctrine:validator', model: VALIDATOR, effort: 'low' })
         if (g === 1 && r) ctx.head = r.head || ''
         mine.push(gateRow[g](p, r, ctx))
       }

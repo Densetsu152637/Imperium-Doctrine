@@ -2108,7 +2108,8 @@ const rgReply = (over = {}) => (prompt, opts) => {
 };
 
 test('release-gates: pre returns one row per gate 1 to 4 per package in dependency order, all pass, nothing published (B1, B2)', async () => {
-  const { result, agents } = await dryRun('release-gates', { packages: [RG('app', { dependsOn: ['lib'] }), RG('lib')] }, { agents: 0, agent: rgReply() });
+  const calls = [];
+  const { result, agents } = await dryRun('release-gates', { packages: [RG('app', { dependsOn: ['lib'] }), RG('lib')] }, { agents: 0, agent: rgReply() }, { calls });
   assert.deepEqual(result.order, ['lib', 'app']);
   assert.deepEqual(result.rows.map((r) => `${r.package}${r.gate}`), ['lib1', 'lib2', 'lib3', 'lib4', 'app1', 'app2', 'app3', 'app4']);
   assert.ok(result.rows.every((r) => r.status === 'pass'));
@@ -2117,6 +2118,9 @@ test('release-gates: pre returns one row per gate 1 to 4 per package in dependen
   assert.equal(result.published, false);
   assert.equal(result.pushed, false);
   assert.equal(result.authorizes, 'root');
+  const gate3 = calls.find((call) => call.opts.label === 'gate3:lib');
+  for (const key of ['baseTagCommit', 'latestReleasedTag', 'trainRecordCurrent', 'trainNodes']) assert.equal(Object.hasOwn(gate3.opts.schema.properties, key), false, `${key} is train-only`);
+  assert.doesNotMatch(gate3.prompt, /\)\.  Report whether/);
   const src = readFileSync(join(root, 'workflows', 'release-gates.js'), 'utf8');
   assert.doesNotMatch(src, /\b(npm|cargo|twine|pnpm|yarn)\s+(publish|upload)\b(?![^\n]*--dry-run)/, 'no non-dry publish string');
   assert.doesNotMatch(src, /git\s+push|git\s+tag\b|gh\s+release/, 'no tag push or release command');
@@ -2138,7 +2142,10 @@ test('release-gates: code decides the rows, a validator verdict is never copied,
 test('release-gates: train arithmetic validates the real workflow, exact released baseline and package/tag channel', async () => {
   const nodes = [{ id: 'APP-1', commit: trainSha('b') }, { id: 'DCT-2', commit: trainSha('c') }];
   const train = trainPackage(nodes, { version: '0.13.2', tag: 'v0.13.2-experimental' });
-  const good = await dryRun('release-gates', { packages: [train] }, { agents: 0, agent: rgReply({ 'gate3:app': trainFacts(nodes) }) });
+  const calls = [];
+  const good = await dryRun('release-gates', { packages: [train] }, { agents: 0, agent: rgReply({ 'gate3:app': trainFacts(nodes) }) }, { calls });
+  const schema = calls.find((call) => call.opts.label === 'gate3:app').opts.schema;
+  for (const key of ['baseTagCommit', 'latestReleasedTag', 'trainRecordCurrent', 'trainNodes']) assert.equal(Object.hasOwn(schema.properties, key), true, `${key} is available for train evidence`);
   assert.equal(good.result.rows[2].status, 'pass');
   assert.equal(good.result.verified, true);
   assert.equal(good.result.published, false);

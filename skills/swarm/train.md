@@ -1,12 +1,12 @@
 # Swarm trains
 
-At departure, follow the [release-train checklist](../operations/train-version.md) for each repository's baseline and distinct completed implementation IDs. Owner approval and release gates still apply.
+At departure, use each repository's baseline and distinct completed implementation IDs per the [release-train checklist](../operations/train-version.md). Owner approval and release gates still apply.
 
 Role: root. Lane: core. Load when: a swarm builds forests of a plan or roadmap, or the owner says "zerg it", "zerg this" or "zerg the roadmap".
 
-**Swarm or zerg.** A swarm has a bounded tier and can afford more remote CI. A zerg runs fewer remote checks because remote CI cannot keep up. The same suites run locally at every join; completion and publication need the full local run and final remote run.
+**Swarm or zerg.** The only difference: a swarm has a bounded tier, so it can afford more remote CI. A zerg is so fast that remote CI cannot keep up, so it runs fewer remote checks. Fewer means fewer remote runs, never fewer tests: the same suites run locally at every join, and nothing is finished or published without the full local run and the final remote run.
 
-Every swarm that builds forests runs by the workflow [`swarm-roadmap`](../../workflows/swarm-roadmap.js): two or more forests as a train that pushes nothing, a single one as one `implement-node` run that opens its draft pull request. Where an older sentence about swarms differs, this file wins. Swarms that build no forests keep their own shape.
+Forest-building swarms use [`swarm-roadmap`](../../workflows/swarm-roadmap.js): 2+ forests form a push-free train; one runs `implement-node` to open a draft PR. This guide wins conflicts. Swarms without forests keep their shape.
 
 ## Sizes
 
