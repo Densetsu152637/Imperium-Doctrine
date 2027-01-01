@@ -53,7 +53,30 @@ Doctrine's own CI (`.github/workflows/docs.yml`) is ready for the train: it runs
 
 ## tools-sync
 
-[Check or update the Imperium-Tools pin](tools-sync/README.md).
+[Check the embedded Imperium Tools and CAS copies against their offline script mirror](tools-sync/README.md). This is a local integrity and parity check; it does not fetch or update either plugin. Plugin changes enter through reviewed Doctrine changes that update the embedded source and its locks.
+
+## Imperium Tools skills
+
+The `imperium-tools` plugin contains one discoverable skill for each top-level user command. Read the matching skill before invoking its command; it documents the trigger, inputs, output, preconditions, recovery and limits. Skill discovery does not grant permission to perform the command. These skills are marked for explicit invocation so the model does not run their commands solely because a request mentions the topic.
+
+In each skill, `<plugin-root>` means `CLAUDE_PLUGIN_ROOT` when the host provides it. Otherwise resolve it to the parent of the parent of that installed skill directory; do not resolve it from the project working directory. Commands below are entry-point names relative to that root.
+
+| Skill | Entry point | Task |
+| --- | --- | --- |
+| [`changelog`](../plugins/imperium-tools/skills/changelog/SKILL.md) | `tools/changelog-assemble.mjs` | Preview or assemble release fragments. |
+| [`code-search`](../plugins/imperium-tools/skills/code-search/SKILL.md) | `tools/code-find.mjs` | Find structural code matches and callers. |
+| [`context`](../plugins/imperium-tools/skills/context/SKILL.md) | `tools/context.mjs` and `tools/context/reduce.mjs` | Index selected command output and retrieve saved excerpts. |
+| [`docs`](../plugins/imperium-tools/skills/docs/SKILL.md) | `tools/docs.mjs` | Inspect and search project documentation. |
+| [`fresh-base`](../plugins/imperium-tools/skills/fresh-base/SKILL.md) | `tools/fresh-base.mjs` | Check or preview worktree admission. |
+| [`hardware-trace`](../plugins/imperium-tools/skills/hardware-trace/SKILL.md) | `tools/hw_trace` | Capture explicitly authorized hardware data or report a supplied trace. |
+| [`merge-check`](../plugins/imperium-tools/skills/merge-check/SKILL.md) | `tools/merge-check.mjs` | Inspect merge readiness; it does not merge. |
+| [`merge-train`](../plugins/imperium-tools/skills/merge-train/SKILL.md) | `tools/merge-train.mjs` | Run a reviewed merge train when authorized, or preview it with `--dry-run`. |
+| [`plan`](../plugins/imperium-tools/skills/plan/SKILL.md) | `tools/plan.mjs` | Inspect, validate or coordinate a plan graph. |
+| [`publish-check`](../plugins/imperium-tools/skills/publish-check/SKILL.md) | `tools/publish-check.mjs` | Run a read-only pre-publication check. |
+| [`retire`](../plugins/imperium-tools/skills/retire/SKILL.md) | `tools/retire.mjs` | Preview or retire guarded worktree paths. |
+| [`usage`](../plugins/imperium-tools/skills/usage/SKILL.md) | `tools/usage-report.mjs` | Locally summarize a Claude Code root session and its leaf transcripts. |
+
+The separate [`imperium-cas` skill](../plugins/imperium-cas/skills/cas/SKILL.md) uses `tools/cas.mjs` for exact algebra and calculus. Its `setup` path requires the user's explicit agreement after showing the setup output; do not install dependencies or bypass a refusal. The skill documents its direct and file forms and its output limits.
 
 ## publish-check
 
