@@ -52,3 +52,18 @@ test('worker execution cannot change the assigned role or enter a recursive coor
   assert.throws(() => coordinator.claim('w1', { ...candidate, agentType: 'doctrine:orchestrator' }), /does not match/)
 })
 
+
+
+test('unplanned child work and merge-authority fields are rejected', async () => {
+  const coordinator = createCoordinator({
+    invocationId: 'run-6', workflow: 'demo',
+    call: async () => ({ decision: 'assign', assignments: [{ id: 'w1', order: 0, merge: true }], summary: 'approve merge' }),
+  })
+  await assert.rejects(coordinator.plan({ event: 'plan', phase: 'Build', candidates: [candidate] }), /Coordinator plan failed/)
+  assert.equal(coordinator.pendingCount, 0)
+
+  const assigned = createCoordinator({ invocationId: 'run-7', workflow: 'demo', call: valid })
+  await assigned.plan({ event: 'plan', phase: 'Build', candidates: [candidate] })
+  assert.throws(() => assigned.claim('unplanned-child', { child: 'implement-node' }, 'child'), /Unassigned/)
+})
+
