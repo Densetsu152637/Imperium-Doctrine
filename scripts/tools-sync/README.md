@@ -1,13 +1,13 @@
-# Imperium-Tools pin
+# Imperium-Tools mirror
 
 Role: shared. Lane: claude.
 
-Fix the copied scripts in [Imperium-Tools](https://github.com/Densetsu152637/Imperium-Tools), then update Doctrine to a release tag.
+The `scripts/` mirror is pinned to Imperium-Tools `0.5.1` at `f28cd97865683a2a0c4beed99ca8246bafaecb0a`, embedded under `plugins/imperium-tools/tools/`. Preserve the existing script paths for Doctrine callers; change Tools-owned files in the embedded source and update this mirror and lock together.
 
-- `node scripts/tools-sync.mjs` checks the checkout against `scripts/imperium-tools.lock.json` offline.
-- `node scripts/tools-sync.mjs --verify` also compares the lock with the tag on upstream `main`.
-- `node scripts/tools-sync.mjs --version <x.y.z>` copies the release and rewrites the lock after checking that all required roots are present.
+- `node scripts/tools-sync.mjs` checks the mirror against `scripts/imperium-tools.lock.json` offline.
+- `node scripts/tools-sync.mjs --verify` checks every mapped file against embedded source, including file names, SHA-256 digests and tracked file modes. It does not contact another repository.
+- `node scripts/tools-sync.mjs --version <x.y.z>` remains an explicit legacy migration path. It fetches the external release and rewrites the mirror and lock; do not use it for routine synchronization or until the parity gates approve that migration.
 
-The current `0.5.0` pin covers [plan](../plan/README.md), usage-report, [changelog-assemble](../changelog-assemble/README.md), context, retire, fresh-base, merge-train and publish-check, each entry point with its directory where one exists, plus `lib/` and `find-program.mjs`; fix these in Imperium-Tools, not here. Pins below `0.3.0` use the narrower set of plan, usage-report and changelog-assemble with their directories. The checker requires every root in the selected scope.
+The current `0.5.1` mirror covers [plan](../plan/README.md), usage-report, [changelog-assemble](../changelog-assemble/README.md), context, retire, fresh-base, merge-train, publish-check, code-find, docs, merge-check, hw_trace, `lib/` and `find-program.mjs`, including each entry point and its directory where one exists. The checker requires every root in the selected scope. The legacy migration path retains the narrower plan, usage-report and changelog-assemble layout for versions below `0.3.0`.
 
-CI also runs the base branch's verifier against the proposed lock. Land support for the expanded scope on each base before proposing the pin change against it.
+The lock records each embedded source path, Git file mode and normalized SHA-256 digest. `--verify` fails for missing or extra embedded files, changed bytes, changed modes, or a lock that names a different source commit.

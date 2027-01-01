@@ -1,11 +1,11 @@
-// The pinned copy of the tools: the offline check, and the online check against a local stand-in for Imperium-Tools.
+// The pinned copy of the tools: offline checks against its lock and embedded source.
 import '../sandbox-home.mjs';
 import '../quiet-git.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -48,13 +48,14 @@ const commitRelease = (source, versions) => {
 const fixture = (t) => {
   const { checkout, source, options } = sandbox(t);
   put(checkout, LOCK, read(root, LOCK));
+  mkdirSync(dirname(join(checkout, 'plugins/imperium-tools/tools')), { recursive: true });
+  cpSync(join(root, 'plugins/imperium-tools/tools'), join(checkout, 'plugins/imperium-tools/tools'), { recursive: true });
   for (const [path, entry] of Object.entries(lock.files)) {
     mkdirSync(dirname(join(checkout, path)), { recursive: true });
     cpSync(join(root, path), join(checkout, path));
     put(source, entry.source, read(root, path).replaceAll('\r\n', '\n'));
   }
   commitRelease(source, [lock.version]);
-  editLock(checkout, (value) => { value.commit = git(source, 'rev-parse', 'HEAD'); });
   return { checkout, source, options };
 };
 
@@ -67,11 +68,12 @@ test('tools-pin: the committed copy matches its lock', () => {
   assert.deepEqual(checkCopy(root).error, undefined);
 });
 
-test('tools-pin: both checks pass for an unchanged copy, also with Windows line endings', (t) => {
-  const { checkout, options } = fixture(t);
+test('tools-pin: offline checks pass for an unchanged copy, also with Windows line endings', (t) => {
+  const { checkout } = fixture(t);
   put(checkout, PLAN, read(checkout, PLAN).replaceAll('\r\n', '\n').replaceAll('\n', '\r\n'));
   assert.equal(checkCopy(checkout).ok, true);
-  assert.equal(verifyCopy(checkout, options).ok, true);
+  assert.equal(verifyCopy(checkout).ok, true);
+  assert.equal(main(['--verify', '--root', checkout]).code, 0);
 });
 
 test('tools-pin: a changed byte, a deleted file and an added file fail the offline check', (t) => {
@@ -94,35 +96,54 @@ test('tools-pin: a lock that drops an entry file or names another repository fai
   assert.match(errorsOf(checkCopy(checkout)), /nothing is listed for scripts\/plan\.mjs/);
   put(checkout, LOCK, read(root, LOCK));
   editLock(checkout, (value) => { value.repository = 'example-owner/other'; });
-  assert.match(errorsOf(verifyCopy(checkout, options)), /repository must be/);
+  assert.match(errorsOf(verifyCopy(checkout)), /repository must be/);
 });
 
-test('tools-pin: a file changed together with its hash fails the online check', (t) => {
-  const { checkout, options } = fixture(t);
+test('tools-pin: a file changed together with its hash fails the embedded-source check', (t) => {
+  const { checkout } = fixture(t);
   const changed = `${read(checkout, PLAN)}// local edit\n`;
   put(checkout, PLAN, changed);
   editLock(checkout, (value) => { value.files[PLAN].sha256 = hashOf(Buffer.from(changed)); });
   assert.equal(checkCopy(checkout).ok, true);
-  assert.match(errorsOf(verifyCopy(checkout, options)), /scripts\/plan\.mjs: differs from v/);
+  assert.match(errorsOf(verifyCopy(checkout)), /plugins\/imperium-tools\/tools\/plan\.mjs: differs from the lock/);
 });
 
-test('tools-pin: the online check fails closed', (t) => {
-  const { checkout, source, options } = fixture(t);
-  assert.match(errorsOf(verifyCopy(checkout, { remote: join(source, 'absent') })), /cannot read/);
-  git(source, 'checkout', '--quiet', '--orphan', 'side');
-  git(source, 'commit', '--quiet', '-m', 'not on main');
-  git(source, 'tag', '--force', `v${lock.version}`);
-  assert.match(errorsOf(verifyCopy(checkout, options)), /not on main/);
-  git(source, 'tag', '--delete', `v${lock.version}`);
-  assert.match(errorsOf(verifyCopy(checkout, options)), /cannot read/);
+test('tools-pin: offline verification rejects a wrong embedded commit, missing source and extra source', (t) => {
+  const { checkout } = fixture(t);
+  editLock(checkout, (value) => { value.version = '0.4.0'; });
+  assert.match(errorsOf(verifyCopy(checkout)), /version must be 0\.5\.1/);
+  put(checkout, LOCK, read(root, LOCK));
+  editLock(checkout, (value) => { value.commit = 'a'.repeat(40); });
+  assert.match(errorsOf(verifyCopy(checkout)), /commit must be the verified embedded source/);
+  put(checkout, LOCK, read(root, LOCK));
+  rmSync(join(checkout, 'plugins/imperium-tools/tools/plan.mjs'));
+  assert.match(errorsOf(verifyCopy(checkout)), /plan\.mjs: missing embedded source/);
+  put(checkout, 'plugins/imperium-tools/tools/plan.mjs', read(root, 'plugins/imperium-tools/tools/plan.mjs'));
+  put(checkout, 'plugins/imperium-tools/tools/plan/extra.mjs', '// extra\n');
+  assert.match(errorsOf(verifyCopy(checkout)), /plan\/extra\.mjs: embedded source is not in the mirror lock/);
 });
 
-test('tools-pin: an update writes the release and removes what it no longer holds', (t) => {
+test('tools-pin: offline checks reject a destination mode that differs from the lock', (t) => {
+  const { checkout } = fixture(t);
+  editLock(checkout, (value) => { value.files[PLAN].mode = '100755'; });
+  assert.match(errorsOf(checkCopy(checkout)), /scripts\/plan\.mjs: mode differs from the lock/);
+});
+
+test('tools-pin: hw_trace stays a directory-only Python tool and requires its module entry point', (t) => {
+  const { checkout } = fixture(t);
+  assert.ok(Object.hasOwn(lock.files, 'scripts/hw_trace/__main__.py'));
+  assert.equal(Object.hasOwn(lock.files, 'scripts/hw_trace.mjs'), false);
+  assert.equal(existsSync(join(checkout, 'scripts/hw_trace.mjs')), false);
+  rmSync(join(checkout, 'scripts/hw_trace/__main__.py'));
+  assert.match(errorsOf(checkCopy(checkout)), /scripts\/hw_trace\/__main__\.py: missing/);
+});
+
+test('tools-pin: the explicit migration update writes a release and removes what it no longer holds', (t) => {
   const { checkout, options } = fixture(t);
   put(checkout, 'scripts/plan/stale.mjs', '');
   put(checkout, PLAN, 'edited\n');
   assert.equal(updateCopy(checkout, lock.version, options).ok, true);
-  assert.equal(verifyCopy(checkout, options).ok, true);
+  assert.equal(checkCopy(checkout).ok, true);
   assert.equal(updateCopy(checkout, 'latest', options).ok, false);
   assert.equal(main(['--verify', '--version']).code, 2);
 });
@@ -164,7 +185,7 @@ test('tools-pin: a historical release neither copies nor accepts locked entries 
   assert.equal(updated.ok, true, updated.error?.join('\n'));
   assert.deepEqual(Object.keys(updated.value.files).sort(), HISTORICAL_FILES.map((path) => `scripts/${path}`).sort());
   assert.equal(read(checkout, oldPath), 'local script\n');
-  assert.equal(verifyCopy(checkout, options).ok, true);
+  assert.equal(checkCopy(checkout).ok, true);
 
   editLock(checkout, (value) => {
     value.files[oldPath] = {
@@ -183,11 +204,11 @@ test('tools-pin: expanded releases copy all required roots and reject extra file
   const updated = updateCopy(checkout, '0.3.0', options);
   assert.equal(updated.ok, true, updated.error?.join('\n'));
   assert.deepEqual(Object.keys(updated.value.files).sort(), paths.map((path) => `scripts/${path}`).sort());
-  assert.equal(verifyCopy(checkout, options).ok, true);
+  assert.equal(checkCopy(checkout).ok, true);
   assert.throws(() => read(checkout, stale), { code: 'ENOENT' });
   for (const version of ['0.10.0', '1.0.0']) {
     editLock(checkout, (value) => { value.version = version; });
-    assert.equal(verifyCopy(checkout, options).ok, true);
+    assert.equal(checkCopy(checkout).ok, true);
   }
 
   put(checkout, stale, '// extra\n');
@@ -219,7 +240,7 @@ test('tools-pin: an expanded lock cannot drop roots, widen the scope, or mix rel
   assert.match(errorsOf(checkCopy(checkout)), /scripts\/find-program\.mjs is not a copied path/);
   editLock(checkout, (value) => { ADDED_FILES.forEach((path) => delete value.files[`scripts/${path}`]); });
   assert.equal(checkCopy(checkout).ok, true);
-  assert.match(errorsOf(verifyCopy(checkout, options)), /v0\.2\.0 is .* but the lock names/);
+  assert.equal(verifyCopy(checkout).ok, false);
 });
 
 test('tools-pin: the tag check catches an omitted file even when its directory still has a locked file', (t) => {
@@ -230,7 +251,7 @@ test('tools-pin: the tag check catches an omitted file even when its directory s
   rmSync(join(checkout, dropped));
   editLock(checkout, (value) => { delete value.files[dropped]; });
   assert.equal(checkCopy(checkout).ok, true);
-  assert.match(errorsOf(verifyCopy(checkout, options)), /scripts\/lib\/other\.mjs: differs from v0\.3\.0/);
+  assert.equal(verifyCopy(checkout).ok, false);
 });
 
 test('tools-pin: an incomplete expanded tag leaves the checkout and lock untouched', (t) => {
@@ -261,7 +282,6 @@ test('tools-pin: GIT_DIR and its companions, as inside a hook, do not reach anot
   const saved = Object.fromEntries(Object.keys(inherited).map((name) => [name, process.env[name]]));
   Object.assign(process.env, inherited);
   try {
-    assert.equal(verifyCopy(checkout, options).error, undefined);
     assert.equal(updateCopy(checkout, lock.version, options).error, undefined);
   } finally {
     for (const [name, value] of Object.entries(saved)) {
