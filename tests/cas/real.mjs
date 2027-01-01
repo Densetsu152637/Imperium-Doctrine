@@ -2,7 +2,8 @@
 import '../sandbox-home.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { cpSync, lstatSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,6 +25,43 @@ if (process.platform === 'darwin') env.HOME = join(work, 'home');
 const cas = (argv, entry = join(TOOLS, 'cas.mjs'), given = env) =>
   spawnSync(process.execPath, [entry, ...argv], { env: given, cwd: work, encoding: 'utf8', timeout: 600_000 });
 
+const externalPython = join(homedir(), '.local', 'bin', 'python3.12');
+const snapshotFile = (path) => {
+  let stat;
+  try {
+    stat = lstatSync(path);
+  } catch (error) {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  }
+  const link = stat.isSymbolicLink() ? readlinkSync(path) : null;
+  let bytes = null;
+  if (!stat.isDirectory()) {
+    try {
+      bytes = readFileSync(path);
+    } catch (error) {
+      if (!stat.isSymbolicLink() || error.code !== 'ENOENT') throw error;
+    }
+  }
+  return {
+    directory: stat.isDirectory(),
+    link,
+    mode: stat.mode,
+    size: stat.size,
+    mtimeMs: stat.mtimeMs,
+    ctimeMs: stat.ctimeMs,
+    ino: stat.ino,
+    sha256: bytes ? createHash('sha256').update(bytes).digest('hex') : null,
+  };
+};
+const pythonBefore = snapshotFile(externalPython);
+const registryBefore = process.platform === 'win32'
+  ? (() => {
+      const { status, stdout, stderr } = spawnSync('reg', ['query', 'HKCU\\Software\\Python\\Astral'], { encoding: 'utf8' });
+      return { status, stdout, stderr };
+    })()
+  : null;
+
 const expect = (done, status) => (assert.equal(done.status, status, `${done.stdout}\n${done.stderr}`), done);
 
 // A changed hash in the lock: setup fails and leaves no environment.
@@ -36,8 +74,11 @@ assert.ok(!readdirSync(work, { recursive: true }).some((path) => path.startsWith
 
 expect(cas(['setup', '--yes']), 0);
 expect(cas(['status']), 0);
-assert.ok(!existsSync(join(homedir(), '.local', 'bin', 'python3.12')), 'a python was placed outside the folder');
-if (process.platform === 'win32') assert.notEqual(spawnSync('reg', ['query', 'HKCU\\Software\\Python\\Astral']).status, 0);
+assert.deepEqual(snapshotFile(externalPython), pythonBefore, 'CAS setup changed the preinstalled Python outside its temp folder');
+if (process.platform === 'win32') {
+  const { status, stdout, stderr } = spawnSync('reg', ['query', 'HKCU\\Software\\Python\\Astral'], { encoding: 'utf8' });
+  assert.deepEqual({ status, stdout, stderr }, registryBefore, 'CAS setup changed the preinstalled Python registry state');
+}
 
 // Compare the hook's advice with the Python function schemas exposed to callers.
 const { functions } = JSON.parse(expect(cas(['functions', '--json']), 0).stdout);
