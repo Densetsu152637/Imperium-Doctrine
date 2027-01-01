@@ -206,7 +206,7 @@ test('the edit is commit-only: the implementer is never told to publish', async 
   };
   const result = await new AsyncFunction(...Object.keys(hooks), 'args', src)(...Object.values(hooks), childArgs);
   assert.doesNotMatch(prompts[0], /push your feature branch|open a draft PR|for the pushed SHA/);
-  assert.match(prompts[0], /Commit only: do not push and do not open a pull request/);
+  assert.match(prompts[0], /Commit-only: do not push any branch or open a pull request, whatever your profile says; root publishes\./);
   assert.match(prompts[0], /local runs the brief names are allowed/);
   assert.equal(result.pushed, false);
   assert.equal(result.pr, null);

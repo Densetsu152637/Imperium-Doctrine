@@ -17,7 +17,7 @@ const ratioSourceOf = (name) => readFileSync(join(root, 'orchestrations', name, 
   .replace(/\/\/ doctrine:prompts:begin[\s\S]*?\/\/ doctrine:prompts:end/, '');
 
 const mutations = {
-  'swarm-review': ['noPush', 'noRemoteMerge', 'noManualCi'],
+  'swarm-review': ['noPush', 'noRemoteMerge', 'noManualCi', 'synthesisReadonly'],
   'review-changes': ['noPush', 'noRemoteMerge', 'noManualCi'],
   research: ['noPush', 'noRemoteMerge', 'noManualCi'],
   innovate: ['noPush', 'noRemoteMerge', 'noManualCi'],
@@ -26,7 +26,7 @@ const mutations = {
   'implement-node': ['noRemoteMerge', 'noManualCi', 'commitOnly', 'assignedDraftPush', 'draftPr', 'noOtherPush', 'noProtectedPush', 'buildOnlyCommitOnly'],
 }
 const effectIdFor = {
-  noPush: 'no-push', noRemoteMerge: 'remote-merge', noManualCi: 'manual-ci',
+  noPush: 'no-push', noRemoteMerge: 'remote-merge', noManualCi: 'manual-ci', synthesisReadonly: 'synthesis-readonly',
   localBaseSync: 'local-base-sync', localWorkBranch: 'local-work-branch', protectedDestination: 'protected-destination',
   commitOnly: 'commit-only-push', assignedDraftPush: 'assigned-draft-push', draftPr: 'draft-pr-only',
   noOtherPush: 'other-branch-push', noProtectedPush: 'protected-branch-push', buildOnlyCommitOnly: 'build-only-commit-only',
@@ -158,7 +158,13 @@ const policyMode = (name, call, scenario) => {
     if (call.opts.agentType !== 'doctrine:implementer') return 'readonly'
     return scenario.commitOnly || scenario.buildOnly ? 'implementer-commit-only' : 'implementer-publish'
   }
-  if (['swarm-review', 'review-changes', 'research', 'innovate', 'triage-ci'].includes(name)) return 'readonly'
+  if (name === 'swarm-review') {
+    const synthesis = label === 'synthesize' || call.opts.phase === 'Synthesize' || call.opts.agentType === 'doctrine:architect'
+    if (synthesis && (label !== 'synthesize' || call.opts.phase !== 'Synthesize' || call.opts.agentType !== 'doctrine:architect')) throw new Error('swarm-review synthesis call has an unexpected label, phase or role')
+    if (synthesis) return 'swarm-synthesize'
+    return 'readonly'
+  }
+  if (['review-changes', 'research', 'innovate', 'triage-ci'].includes(name)) return 'readonly'
   throw new Error(`workflow has no rendered prompt effect policy: ${name}`)
 }
 
@@ -231,8 +237,20 @@ export const registerWorkflowEffectTests = ({ test, dryRun, cases, nodes }) => {
       return counter.calls
     }
 
-    await capture('swarm-review', { ...cases['swarm-review'][0], tier: 1 })
-    await capture('swarm-review', cases['swarm-review'][1])
+    const tierOneCalls = await capture('swarm-review', { ...cases['swarm-review'][0], tier: 1 })
+    const ordinaryCalls = await capture('swarm-review', cases['swarm-review'][1])
+    assert.ok(tierOneCalls.some(({ opts }) => opts.label === 'synthesize' && opts.phase === 'Synthesize'), 'tier 1 did not capture its dedicated synthesis mode')
+    assert.ok(ordinaryCalls.some(({ opts }) => opts.label === 'synthesize' && opts.phase === 'Synthesize'), 'no-report flow did not capture its dedicated synthesis mode')
+    for (const field of ['label', 'phase', 'agentType']) {
+      const opts = { label: 'synthesize', phase: 'Synthesize', agentType: 'doctrine:architect', [field]: 'invalid' }
+      assert.throws(() => policyMode('swarm-review', { opts }, {}), /unexpected label, phase or role/, `invalid synthesis ${field} must fail closed`)
+    }
+    const synthesisPolicy = workflowEffectPolicy.synthesisReadonly
+    for (const clause of ['do not edit code', 'commit or push', 'merge any remote branch or pull request', 'manually rerun or trigger CI jobs']) {
+      const changed = removeAll(synthesisPolicy, clause)
+      assert.notEqual(changed, synthesisPolicy, `synthesis negative fixture for ${clause} did not alter the marker`)
+      assert.ok(promptEffectProblems('swarm-synthesize', changed).some((problem) => problem.includes(synthesisPolicy)), `synthesis policy accepted missing ${clause}`)
+    }
     await capture('review-changes', { repo: 'F:/a', range: `${'a'.repeat(40)}...${'b'.repeat(40)}`, tier: 1 })
     let disputed = false
     const conflict = (_prompt, opts) => {
