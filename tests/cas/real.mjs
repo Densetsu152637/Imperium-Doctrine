@@ -1,10 +1,10 @@
 // Hosted only: the real setup from the lock, real calls and their times. It downloads.
-import '../sandbox-home.mjs';
+import { ORIGINAL_HOME } from '../sandbox-home.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cpSync, lstatSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, writeFileSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { answer } from '../../plugins/imperium-cas/tools/cas/node/hook.mjs';
@@ -25,7 +25,7 @@ if (process.platform === 'darwin') env.HOME = join(work, 'home');
 const cas = (argv, entry = join(TOOLS, 'cas.mjs'), given = env) =>
   spawnSync(process.execPath, [entry, ...argv], { env: given, cwd: work, encoding: 'utf8', timeout: 600_000 });
 
-const externalPython = join(homedir(), '.local', 'bin', 'python3.12');
+const externalPython = join(ORIGINAL_HOME, '.local', 'bin', 'python3.12');
 const snapshotFile = (path) => {
   let stat;
   try {
