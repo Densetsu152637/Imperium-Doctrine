@@ -186,7 +186,9 @@ test('tools-pin: the hw_trace README transform is exact, identified and digest-p
 
 test('tools-pin: hw_trace stays a directory-only Python tool and requires its module entry point', (t) => {
   const { checkout } = fixture(t);
-  assert.ok(Object.hasOwn(lock.files, 'scripts/hw_trace/__main__.py'));
+  const entry = 'scripts/hw_trace/__main__.py';
+  assert.equal(Object.hasOwn(lock.files, entry), false);
+  assert.ok(Object.hasOwn(extraLock.files, entry));
   assert.equal(Object.hasOwn(lock.files, 'scripts/hw_trace.mjs'), false);
   assert.equal(existsSync(join(checkout, 'scripts/hw_trace.mjs')), false);
   rmSync(join(checkout, 'scripts/hw_trace/__main__.py'));

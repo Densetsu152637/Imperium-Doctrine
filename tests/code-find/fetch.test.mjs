@@ -25,7 +25,8 @@ test('a download with another checksum is refused and nothing is written', async
   const extract = () => assert.fail('unpacked');
   await assert.rejects(install(folder, { system: 'linux-x64', read: async () => Buffer.from('not it'), extract }), /SHA-256 mismatch/);
   assert.deepEqual(readdirSync(folder), []);
-  await assert.rejects(install(folder, { system: 'plan9-x64', read: async () => Buffer.from(''), extract }), /no ast-grep release/);
+  await assert.rejects(install(folder, { system: 'plan9-x64', read: async () => assert.fail('downloaded'), extract }), /hosted ast-grep is not enabled for plan9-x64/);
+  assert.deepEqual(readdirSync(folder), []);
 });
 
 test('a download that fails or holds no program fails', async (t) => {
