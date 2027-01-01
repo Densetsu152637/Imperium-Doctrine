@@ -25,7 +25,8 @@ const DOCUMENT_PRODUCTION_GUIDE = 'skills/coding/document-production.md';
 const HOST_HANDOFFS_GUIDE = 'skills/coding/host-handoffs.md';
 const EVERYDAY_GUIDES = ['skills/everyday-tasks/files.md', 'skills/everyday-tasks/practice.md'];
 const CONFLICT_RULE = 'scripts/check-docs/conflicts.mjs';
-const CLAUDE_ONLY_CHECK_SCRIPTS = ['scripts/check-blood-examples.mjs', 'scripts/check-docs/workflow-effects.mjs'];
+const CLAUDE_ONLY_CHECK_SCRIPTS = ['scripts/check-blood-examples.mjs'];
+const RUNNER_CHECK_SCRIPTS = ['scripts/check-docs/workflow-effects.mjs'];
 const ASSET_DESIGN_ENTRY = 'skills/asset-design/SKILL.md';
 const ASSET_DESIGN_PATHS = [
   ASSET_DESIGN_ENTRY,
@@ -232,6 +233,7 @@ function selectedAdditionsByHost() {
       file === 'skills/ci-and-hardware/local-rust-cache.md' || file.startsWith('scripts/swarm-train') || ['skills/swarm/train.md', 'skills/swarm/launch.md'].includes(file) || file === WEB_IMPLEMENTATION_GUIDE || file === DOCUMENT_PRODUCTION_GUIDE || file === HOST_HANDOFFS_GUIDE ||
       EVERYDAY_GUIDES.includes(file) || file === CONFLICT_RULE ||
       (host.id === 'claude-code' && CLAUDE_ONLY_CHECK_SCRIPTS.includes(file)) ||
+      (runnerPack && RUNNER_CHECK_SCRIPTS.includes(file)) ||
       ASSET_DESIGN_PATHS.includes(file) || file === ASSET_DESIGN_STUB || SCENE_GUIDES.includes(file) ||
       file === DURABLE_RECORDS_GUIDE || file === 'skills/coding/languages/blood.md' || PERSONALITY_PATHS.includes(file) || file === ALIAS_PATH ||
       file.startsWith('scripts/ledger/queue/') || file === QUEUE_HOOK || file === 'hooks/request-queue.md' ||
@@ -247,7 +249,7 @@ test('the reviewed adjustment matches the actual added paths selected for every 
   const additions = selectedAdditionsByHost();
   for (const host of Object.keys(HOST_COUNTS)) {
     const runnerPack = host === 'codex' || host === 'antigravity';
-    assert.equal(additions[host].length, { 'claude-code': 210, codex: 180, antigravity: 179, generic: 176 }[host], host);
+    assert.equal(additions[host].length, { 'claude-code': 210, codex: 181, antigravity: 180, generic: 176 }[host], host);
     assert.equal(additions[host].filter((file) => file.startsWith('scripts/ledger/queue/')).length, 8, host);
     assert.ok(additions[host].includes('scripts/ledger/queue/split.mjs'), host);
     assert.equal(additions[host].includes(QUEUE_HOOK), ['claude-code', 'codex'].includes(host), host);
@@ -265,6 +267,8 @@ test('the reviewed adjustment matches the actual added paths selected for every 
     assert.ok(additions[host].includes('skills/coding/languages/blood.md'), host);
     assert.deepEqual(CLAUDE_ONLY_CHECK_SCRIPTS.filter((file) => additions[host].includes(file)),
       host === 'claude-code' ? CLAUDE_ONLY_CHECK_SCRIPTS : [], host);
+    assert.deepEqual(RUNNER_CHECK_SCRIPTS.filter((file) => additions[host].includes(file)),
+      runnerPack || host === 'claude-code' ? RUNNER_CHECK_SCRIPTS : [], host);
     assert.deepEqual([...PERSONALITY_PATHS, ALIAS_PATH].filter((file) => !additions[host].includes(file)), [], host);
     assert.ok(additions[host].includes(DOCUMENT_PRODUCTION_GUIDE), host);
     assert.ok(additions[host].includes(HOST_HANDOFFS_GUIDE), host);
