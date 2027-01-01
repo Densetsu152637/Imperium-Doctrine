@@ -139,3 +139,4 @@ test('plan mode never invokes a child or opens an isolated tree, failed live cal
   assert.equal(failed.worktrees[0].diff, 'edit')
 })
 import('./partitions.mjs')
+import('./orchestrator.mjs')

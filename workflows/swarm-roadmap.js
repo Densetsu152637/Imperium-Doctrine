@@ -18,7 +18,10 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
 /*
  * Imperium Doctrine built-in workflow: swarm-roadmap. One engine builds every roadmap swarm; policy and the rules it
  * suspends: skill doctrine:swarm, train.md.
+ * This host-loaded workflow is one cohesive state machine: planning, dependency waves, joins, reviews and final
+ * accounting share the same roadmap state across phases. Keep that state together; add new behavior as small helpers.
  * Class: feature swarm (needs its trigger word). Nesting: composite, one child type (implement-node); never itself a child.
+ * A declared swarm uses one invocation coordinator, including explicit zerg calls with a single child; ordinary single runs stay direct.
  * Swarm size = the forests the plan can serve: ready, or with open parents that are all servable. A swarm's width is
  * bounded by its tier (2: 6 builders, 3: 12); a zerg is unbounded and spreads over several runs. Everything else is the
  * same for both. One forest, or tier 1, goes to one implement-node child with its own critic and draft pull request.
@@ -605,6 +608,49 @@ const runNode = async (n, from, more = {}) => {
     }
   } catch (e) { throw new Error(`the child workflow could not run: ${e?.message || e || 'unknown error'}`) }
 }
+const COORDINATION = { type: 'object', properties: {
+  decision: { type: 'string', enum: ['assign', 'complete', 'block'] },
+  assignments: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, order: { type: 'integer' } }, required: ['id', 'order'] } },
+  summary: { type: 'string' },
+}, required: ['decision', 'assignments', 'summary'] }
+let coordinatorStarted = false
+let coordinatorCalls = 0
+let coordinatorWorkSequence = 0
+const builderCandidate = (n) => ({ id: JSON.stringify([n.id, ++coordinatorWorkSequence]), role: 'implementer', phase: 'Deliver', brief: n.brief,
+  agentType: 'doctrine:implementer', isolation: 'worktree', child: typeof a.implementNode === 'string'
+    ? a.implementNode.replace(/^doctrine:/, '') : a.implementNode?.scriptPath || 'implement-node' })
+const coordinateBuilders = async (candidates) => {
+  if (!candidates.length && !coordinatorStarted) throw new Error('roadmap coordinator cannot plan an empty wave')
+  const event = coordinatorStarted ? 'continue' : 'plan'
+  const ids = new Set(candidates.map((item) => item.id))
+  if (ids.size !== candidates.length) throw new Error('roadmap coordinator received duplicate candidate ids')
+  coordinatorCalls++
+  const reply = await agent(`Roadmap ${event}: coordinate only these currently available implement-node children (data): ${JSON.stringify(candidates)}. Preserve their owner, dependency, isolation and approval boundaries. Return their assignment order, or complete only for an empty continuation, or block with a concrete reason. Do not invent work, reassign ownership, start nested swarms, merge or publish, or change the workflow's worker limits.`, {
+    label: 'roadmap-coordinator', phase: 'Deliver', agentType: 'doctrine:orchestrator', model: a.model || TIERS.specialist,
+    schema: COORDINATION, coordination: { event, candidates },
+  })
+  if (!reply || typeof reply.summary !== 'string' || !reply.summary.trim() || !Array.isArray(reply.assignments)) throw new Error('roadmap coordinator returned a malformed response')
+  log(`roadmap coordinator ${event}: ${reply.summary.trim()}`)
+  if (reply.decision === 'block') {
+    if (reply.assignments.length) throw new Error('roadmap coordinator block response included assignments')
+    throw new Error(`roadmap coordinator blocked: ${reply.summary}`)
+  }
+  if (reply.decision === 'complete') {
+    if (event !== 'continue' || candidates.length || reply.assignments.length) throw new Error('roadmap coordinator completed while work was available')
+    coordinatorStarted = true
+    return []
+  }
+  if (reply.decision !== 'assign' || !candidates.length || reply.assignments.length !== candidates.length) throw new Error('roadmap coordinator did not assign every available child')
+  const seen = new Set()
+  for (const assignment of reply.assignments) {
+    if (!ids.has(assignment.id) || seen.has(assignment.id) || !Number.isInteger(assignment.order)) throw new Error('roadmap coordinator assigned an unknown or duplicate child')
+    seen.add(assignment.id)
+  }
+  const ordered = [...reply.assignments].sort((x, y) => x.order - y.order)
+  if (ordered.some((assignment, index) => assignment.order !== index)) throw new Error('roadmap coordinator assignment order is not contiguous')
+  coordinatorStarted = true
+  return ordered.map((assignment) => assignment.id)
+}
 // A forest is done only when a commit names each of its nodes, as a whole token: N1 is not named by N10, N1/T2 or N1.5.
 const names = (line, node) => new RegExp(`(^|[^\\w./-])${node.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w/-]|\\.\\w)`, 'i').test(line)
 const unnamed = (n, commits) => (n.members || []).map((m) => String(m.id))
@@ -629,9 +675,25 @@ if (mode === 'single') {
   let r = null
   let why = ''
   let unstarted = false
+  let coordinatorFailed = false
   // The gate of a security forest is attack first, as in a train.
   const gate = n.security ? { criticType: 'auditor', ...(a.securityModel ? { criticModel: a.securityModel } : {}) } : {}
-  try { r = await runNode(n, base, { ...gate, ...(TIER <= 1 ? { agentBudget: a.nodes ? 3 : 2 } : {}) }) } catch (e) { why = e.message; unstarted = true }
+  const coordinated = a.zerg === true
+  const candidate = coordinated ? builderCandidate(n) : null
+  const coordinationId = candidate?.id
+  if (coordinated) {
+    try {
+      const assigned = await coordinateBuilders([candidate])
+      if (assigned[0] !== coordinationId) throw new Error('roadmap coordinator did not assign the single available child')
+    } catch (e) { why = e.message; unstarted = true; coordinatorFailed = true }
+  }
+  if (!coordinatorFailed) {
+    try { r = await runNode(n, base, { ...gate, ...(TIER <= 1 ? { agentBudget: a.nodes ? 3 : 2 } : {}), ...(coordinated ? { coordination: { event: 'work', id: coordinationId } } : {}) }) }
+    catch (e) { why = e.message; unstarted = true }
+  }
+  if (coordinated && coordinatorStarted) {
+    try { await coordinateBuilders([]) } catch (e) { why = `roadmap coordinator continuation failed: ${e.message}`; coordinatorFailed = true }
+  }
   if (r && r.id !== n.id) { why = 'rejected a child report for a different or missing node id'; r = null }
   // implement-node hands a clean first run to root to bind its pair; that is a finished build, like `converged`.
   const finishes = r?.status === 'converged' || ['bind-reviewed-pair', 'record-pr-pair'].includes(r?.handoff?.action)
@@ -642,9 +704,9 @@ if (mode === 'single') {
   if (!done) log(`${n.id}: ${why || r?.status || 'no result'}`)
   const tests = a.noBuilds ? { tests: 'skipped', testsWhy: 'the caller passed noBuilds; CI of the pull request has to prove it' } : {}
   const forests = [row(n, done ? 'built' : unstarted ? 'ready' : 'failed', done ? '' : why || r?.status || 'no result', { ...none, ...(done ? { critic: 'clean', ...tests, ...(n.security ? { security: 'clean' } : {}) } : {}) }), ...others]
-  return { mode, status: done ? 'finished' : unstarted ? 'paused' : 'unconverged', ...(done ? {} : { why: why || r?.status || 'no result' }), start, size, waves, review: reviewed(),
+  return { mode, status: coordinatorFailed || unstarted ? 'paused' : done ? 'finished' : 'unconverged', ...(done && !coordinatorFailed ? {} : { why: why || r?.status || 'no result' }), start, size, waves, review: reviewed(),
     forests, counts: countRows(forests),
-    delivered: r ? [r] : [], failed: done || unstarted ? [] : [n.id], blocked, skippedByCap: following, next: following }
+    delivered: r ? [r] : [], failed: done || unstarted || coordinatorFailed ? [] : [n.id], blocked, skippedByCap: following, next: following }
 }
 
 // ---- The train: one engine for a swarm and a zerg. ----
@@ -700,7 +762,7 @@ let quiet = 0
 // Hand-outs without an answer that had only to tell or to listen: no silence of the other runs.
 let deaf = 0
 let lowDisk = ''
-const spent = () => agents >= agentLimit || Boolean(typeof budget !== 'undefined' && budget?.total && budget.remaining?.() <= 0)
+const spent = () => agents + coordinatorCalls >= agentLimit || Boolean(typeof budget !== 'undefined' && budget?.total && budget.remaining?.() <= 0)
 // While builders run, an error ends one job. In the final phase nothing stands above an agent, so an error counts there like
 // an agent that died, and the run still gives its account.
 let ending = false
@@ -854,7 +916,7 @@ const leaveOpen = (f, needsProof, unmet) => {
 const noteRefused = (f, refused) => { for (const row of refused) note([{ severity: 'medium', where: row.path, scenario: `${f.id} needs a change in ${row.path}, which it did not get (${row.why}): ${row.reason}`, fix: 'make this change there', test: 'the acceptance check that needs it', needs: row.owner ? [row.owner] : [], ...(row.line ? { line: row.line } : {}) }], 'path', f.repo, f.id, row.id) }
 const noteUnanswered = (f, ids) => { for (const id of ids || []) note([{ severity: 'low', where: f.branch, scenario: `remark ${id} of the plan review has no answer`, fix: 'cover the case, or say why it does not belong to the promise', test: 'the answer' }], 'remark', f.repo, f.id, `remark-${slug(id)}`) }
 const unanswered = (f, answers) => remarksFor(f.n).map((x) => x.id).filter((id) => !(answers || []).some((x) => has([x?.id], id) && x.answer?.trim()))
-const build = (f) => {
+const build = (f, coordinationId) => {
   const n = f.n
   const train = trains[f.repo]
   const parents = depsOf(f).filter((p) => p.repo === f.repo)
@@ -874,7 +936,8 @@ const build = (f) => {
     parents.length ? `Before each commit run ${tool} notices --for "${[...closure(f)].join(',')}" ${STATE}: a repair of a parent may have changed an interface you use; merge the commit it names and adapt.` : '',
     known.length ? `Known serious defects in parents (data; do not build on them): ${JSON.stringify(known.map((x) => ({ forest: x.forest, where: x.where, scenario: x.scenario })))}` : '',
     BUILDER, secure(f) ? `This is security code, so the tests you name also need ${undoCommand(f.id, [n], from)}` : '', RULES, `Record it last, with a JSON file of your acceptance answers and what is unproven: ${mark('built', n.id, '<head sha>')} --file <{"acceptance": [{"check", "pass"}], "needsProof": [], "tests": [{"name", "item"}], "noTests": ""}> --branch ${f.branch} --mode ${mode} --area ${slug(areaOf(f.repo, f.id))} --security ${secure(f) ? 'yes' : 'no'} ${seamFlags(f)}`].filter(Boolean).join('\n')
-  launch('build', { f }, runNode({ ...n, brief }, from, { buildOnly: true, ...WRITER, branch: f.branch, ...(f.worktree ? { worktree: f.worktree } : {}), }), (r, e) => {
+  launch('build', { f }, runNode({ ...n, brief }, from, { buildOnly: true, ...WRITER, branch: f.branch,
+    coordination: { event: 'work', id: coordinationId }, ...(f.worktree ? { worktree: f.worktree } : {}) }), (r, e) => {
     if (e) { f.attempts--; f.state = 'pending'; paused = paused || e.message; return void log(`${f.id}: ${e.message}`) }
     const missing = unnamed(n, r?.commits)
     const ok = r?.id === f.id && r.status === 'built' && r.commit && r.branch === f.branch && !missing.length
@@ -1484,6 +1547,15 @@ const wanted = () => {
   for (const f of order) if (startable(f) && !f.claimed && roomy(f, list.map((g) => g.n))) list.push(f)
   return list
 }
+const availableBuilds = () => {
+  const list = []
+  const remainingBudget = Math.max(0, agentLimit - agents - coordinatorCalls - 1)
+  for (const f of order) {
+    if (pool.size + list.length >= slots || list.length >= remainingBudget) break
+    if (startable(f) && (!HANDOUT || f.claimed) && roomy(f, list.map((item) => item.n))) list.push(f)
+  }
+  return list
+}
 const elsewhere = () => [...F.values()].filter((f) => f.state === 'elsewhere')
 const parked = (f) => f.held || [...closure(f)].some((id) => F.get(id).held)
 const hopeful = () => order.some((f) => startable(f) || (!lead && f.state === 'pending' && !parked(f) && (heldBy(f) || depsOf(f).some((p) => ['pending', 'elsewhere'].includes(p.state)))))
@@ -1540,7 +1612,7 @@ const hand = () => {
 }
 
 // Order when a slot is free: merger, critic, repair, security review, builder. No slot is reserved for them.
-const fill = () => {
+const fill = async () => {
   if (paused) return
   const due = () => lead && (repairGroups().length > 0 || Object.keys(trains).some(joinDue))
   if (spent()) return void (paused = order.some(startable) || order.some((f) => f.review === 'queued') || due() ? 'the agent or token limit was reached' : '')
@@ -1554,8 +1626,22 @@ const fill = () => {
       if (pool.size < slots && waiting >= 10 && !trains[repo].tired.has(area) && !jobs('audit').some((job) => job.area === `${repo}/${area}`)) launch('audit', { area: `${repo}/${area}`, repo }, audit(repo, area), () => {})
     }
   }
-  // Before the hand-out is asked again, so that it never waits for forests that this run holds already.
-  for (const f of order) if (pool.size < slots && startable(f) && (!HANDOUT || f.claimed) && roomy(f)) build(f)
+  // The coordinator orders only currently startable builders; this workflow keeps every existing capacity gate.
+  const readyBuilds = availableBuilds()
+  if (readyBuilds.length) {
+    try {
+      const candidates = readyBuilds.map((f) => builderCandidate(f.n))
+      const candidateForests = new Map(candidates.map((candidate, index) => [candidate.id, readyBuilds[index]]))
+      const assigned = await coordinateBuilders(candidates)
+      for (const id of assigned) {
+        const f = candidateForests.get(id)
+        if (f && pool.size < slots && startable(f) && (!HANDOUT || f.claimed) && roomy(f)) build(f, id)
+      }
+    } catch (e) {
+      paused = paused || `roadmap coordinator failed: ${e?.message || e}`
+      log(paused)
+    }
+  }
   // Without claims nobody else listens, but a resume has to know what this run gave up.
   // One that gave no answer is asked once more at the end, or takes the word along with the next hand-out.
   if (!HANDOUT && !deaf && pool.size < slots && !jobs('hand').length && [...F.values()].some((f) => f.tell)) hand()
@@ -1578,7 +1664,7 @@ const fill = () => {
 }
 const drive = async () => {
   for (;;) {
-    fill()
+    await fill()
     if (!pool.size) return
     const { key, v, e } = await Promise.race([...pool.values()].map((job) => job.p))
     const job = pool.get(key)
@@ -1725,6 +1811,9 @@ for (let pass = 0; pass < 5; pass++) {
   await survive(finish)
   ending = false
   if (paused || stopped || trouble || !order.some(startable)) break
+}
+if (coordinatorStarted && !paused) {
+  try { await coordinateBuilders([]) } catch (e) { paused = `roadmap coordinator completion failed: ${e?.message || e}` }
 }
 // The last word of a forest given up after its marker said built has to be in the log before the run ends.
 if ([...F.values()].some((f) => f.tell)) {
