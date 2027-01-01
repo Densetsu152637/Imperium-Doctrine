@@ -9,6 +9,12 @@ Role: root. Lane: core. Load when: the owner opts into a swarm with a trigger wo
 
 A swarm runs one task as a scripted fan-out of Doctrine specialists: scout, partition, specialists by role, verification, synthesis. This skill decides whether the owner opted in, how big the swarm is, and how it runs; the built-in [workflow library](#workflow-library) holds the scripts. The owner's standing instruction is that these words opt in, so a trigger in any session runs this skill.
 
+## Coordinator routing
+
+Root authorizes exactly one `doctrine:orchestrator` context for every declared top-level swarm, for every supported workflow and mode, including a one-worker swarm and zerg. Start it once and reuse it across nested workflow stages. The coordinator returns structured assignments or blockers and tracks task/worker ownership and attempts; it has no `Agent` or `Task` privilege, cannot expand the batch or recursively dispatch, and cannot accept, merge or publish. A structured runner validates and executes assignments. On a manual host root forwards authorized assignments to workers and returns outcomes to the same context. Root keeps permissions, owner decisions, acceptance, integration and publication.
+
+The orchestrator does not consume a worker slot, so worker width and concurrency stay at their existing limits. Its usage counts toward the same total budget and host limits. A normal procedure remains ordinary work unless the user explicitly invokes it as a swarm.
+
 ## Opt-in
 
 - Clear opt-in: a trigger word, or close slang for it ("cook this", "let it cook on the review", "swarm the roadmap", "fan out on the CI failures", "send the army at this bug", "go full send", "ultracode it"), aimed at a task. Run the matching workflow for that task without asking.

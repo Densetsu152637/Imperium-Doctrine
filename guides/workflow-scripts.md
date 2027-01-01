@@ -4,6 +4,8 @@ Role: root. Lane: claude. Load when: running, porting, adding or replaying a bui
 
 `.claude-plugin/plugin.json` registers [workflow scripts](../workflows). The [swarm skill](../skills/swarm/SKILL.md) governs routing and size.
 
+Every declared swarm uses one coordinator context at the top-level invocation, including a one-worker swarm. The portable entry is `runPortable(name, args, { coordinator })`; it keeps that context across nested workflow stages, while ordinary procedure calls remain unwrapped. Workflows send `plan`/`continue` coordination events with declared candidates, and the coordinator returns `assign`, `complete` or `block`. The runner validates offered assignments before starting workers, preserves original worker options and reports outcomes back to the same context. See [swarm orchestration](../skills/dispatch/coordination.md#swarm-orchestration) for the full contract, ownership, recovery and runnerless-host rules.
+
 ## Running
 
 - Run `/doctrine:<name>` or call the Workflow tool by name. Pass JSON objects and arrays directly as `args`.
@@ -87,6 +89,7 @@ Routine procedures need no trigger unless the user opts out. Feature swarms need
 - Models: each stage sets `model` and `effort` in `agent(..., { model, effort })` at the minimum capable tier: Economy for explorers, validators and extraction; Specialist for implementers, debuggers, critics, documenters and navigators; Frontier only for a security-boundary auditor, a hard architect stage, or after a recorded capability gap ([model and effort](../skills/dispatch/model-and-effort.md)). Model names come from `args.models`, with the host's names as defaults, never from a profile name. Every `agent()` call in a shipped script must pass `model`, and the docs checker (rule 16) fails a call without one, so no stage inherits root's model.
 - Root sets `args.ceiling` to `light`, `balanced` or `heavy`. A stage above it uses the ceiling and logs that.
 - Nesting: one level under Claude Code. A composite workflow calls at most one child through `workflow()`, and a composite is never itself a child. Under the Imperium runtime a workflow may nest up to 5 levels, as script nesting only: each level is still a script stage, never a manager agent that decides scope. `swarm-roadmap` calls `implement-node`, so no workflow calls it; root runs a needed composite afterwards.
+- Coordinator routing is invocation-scoped, not stage-scoped. A top-level swarm workflow starts one coordinator plan; nested workflow stages carry the same invocation binding and send continuation/outcome events to that context. Nested stages and their worker calls cannot create another coordinator or add work outside the original candidates.
 - Registration files are append-only. Adding a workflow adds lines and never reorders or rewrites an existing one: `.claude-plugin/plugin.json` (`workflows`), `scripts/doc-map.json`, the table above, the [swarm library](../skills/swarm/SKILL.md#workflow-library) and the dry-run cases in `tests/check-docs/workflow-scripts.mjs`. Concurrent PRs then conflict only on the same line. The skills index names each workflow from its meta. Add procedure names to its procedure list and the list above.
 
 ## Offline fixture replay
