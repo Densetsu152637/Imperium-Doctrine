@@ -685,6 +685,10 @@
       "name": "coding",
       "description": "Use when writing or changing code: change-size rule, docs alignment, tests, language defaults, pattern guides."
     },
+    "code-audit": {
+      "name": "code-audit",
+      "description": "Use when auditing code."
+    },
     "containers": {
       "name": "containers",
       "description": "Application containers and Compose services: discovery, lifecycle, checks, cleanup."
