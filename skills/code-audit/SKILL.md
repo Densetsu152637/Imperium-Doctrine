@@ -1,6 +1,6 @@
 ---
 name: code-audit
-description: "Run or extend the repository's bounded source-only Code Audit CLI and interpret its guide coverage and uncertainty."
+description: "Use when auditing code."
 ---
 
 # Code Audit
@@ -31,5 +31,7 @@ A partial guide status means only that one or more advisory source signals exist
 Use the existing literal module list in `scripts/code-audit/core/registry.mjs`. New rules name a known `guide` slug, one or more language IDs, and the exact guide reference that supports the recommendation. State the evidence boundary in the rule reason. Keep rules deterministic, bounded, source-only and read-only. Do not infer semantics from token presence.
 
 Add a sandboxed fixture under `tests/code-audit/` that shows a positive case, a genuine nearby case that should not trigger, and malformed or unknown evidence that must abstain when relevant. Import `../sandbox-home.mjs`, create temporary roots, and clean them in `finally`. Update the registry test if a guide slug is added. The fixture should fail against an intentionally wrong rule result before the repair is accepted.
+
+## CLI reference (Imperium lane)
 
 Full CLI and rule API details live in [the Code Audit reference](../../scripts/code-audit/README.md).
