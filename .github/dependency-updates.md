@@ -2,14 +2,13 @@
 
 [Dependabot](dependabot.yml) checks GitHub Actions weekly. The test directories use package manifests for Node module formats and declare no npm dependencies.
 
-The [Imperium dependency workflow](workflows/dependency-updates.yml) runs daily at 05:23 UTC. To check sooner, run **Imperium dependency updates** on `main`. The two Ubuntu jobs run independently. Each checks the upstream repository's latest published stable release and proposes a higher numeric version only if the tagged commit advances the current pin and belongs to upstream `main`.
+The [Imperium dependency workflow](workflows/dependency-updates.yml) runs daily at 05:23 UTC. To check sooner, run **Imperium dependency updates** on `main`. Its Ubuntu job checks Ratio's latest published stable release and proposes a higher numeric version only if the tagged commit advances the current pin and belongs to upstream `main`.
 
-- For [Imperium-Tools](../scripts/tools-sync/README.md), the job verifies the existing copied scripts against their lock before proposing an update. Preparation refreshes the copied scripts and lock, runs `tools-sync.mjs --verify` and checks the resolved commit again. Review added or removed host package paths against the [release inventory](release-validation.md); the namespaced Tools and CAS plugin payloads have their own exact path inventory via `release-inventory.mjs --plugins <repo-root>`.
-- For Ratio, the job updates [the version and SHA](ratio-pin.json). The existing Docs workflow builds the exact SHA and runs the package and parity checks.
+- The job updates [the Ratio version and SHA](ratio-pin.json). The existing Docs workflow builds the exact SHA and runs the package and parity checks.
 
 Each proposal includes one versioned changelog fragment. Preparation rejects unrelated staged paths and preserves existing fragments. The workflow uses branches named `ci/update-<dependency>-v<version>` and opens a PR against `main`. It waits while a proposal for that dependency remains open and skips a version previously closed against `main`. A retry after a successful push can reuse the existing branch only if its tree and parent match the prepared update. If the base changed or a branch differs, inspect the branch before retrying. Normal review and CI gates apply. The workflow cannot request a merge through its update commands.
 
-The Tools updater still owns the separate `scripts/` mirror and stays active while that mirror passes its lock check. It does not rewrite either namespaced plugin tree or trigger itself from a release it proposes; plugin payload changes remain reviewed as Doctrine package changes.
+Imperium-Tools releases no longer drive an automated refresh of the separate `scripts/` mirror. That mirror is maintained offline from the embedded plugin directories; hosted package checks must verify its parity before this retirement is accepted. Tools and CAS plugin payload changes remain reviewed as Doctrine package changes against the [release inventory](release-validation.md); the namespaced payload inventory is available through `release-inventory.mjs --plugins <repo-root>`.
 
 ## Credentials
 
