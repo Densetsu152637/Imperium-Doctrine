@@ -1,51 +1,46 @@
 ---
 name: cas
-description: Exact calculator for algebra and calculus. Load it before you give, derive or check any exact result - simplify, solve, factor, derivative, integral, limit, series, matrix, or whether two formulas are equal - also when it looks easy, and instead of working it out by hand or writing a SymPy or Python script.
+description: Use the exact calculator for exact algebra and calculus results, derivations, or equality checks instead of hand calculation or a general-purpose script.
 ---
 
 # Exact maths
 
-Use it instead of working such a result out by hand, and to check one. The tool is `tools/cas.mjs` in this plugin: `${CLAUDE_PLUGIN_ROOT}/tools/cas.mjs`, or two folders above this skill's folder where the host does not set that variable. Always give its full path in single quotes. It needs Node 24 or later.
+Use this calculator to derive or check an exact algebra or calculus result: simplify, solve, factor, differentiate, integrate, compute a limit or series, work with matrices, or test formula equality. Do not replace it with mental arithmetic or a SymPy/Python script. The executable is `tools/cas.mjs` in the installed `imperium-cas` plugin. Use Node 24 or later. Set `<plugin-root>` to the plugin root, using `CLAUDE_PLUGIN_ROOT` when available or the parent of the parent of this installed skill directory otherwise. Quote the full executable path.
 
-## First, once per session
+## Check availability once per session
 
-```
-node '${CLAUDE_PLUGIN_ROOT}/tools/cas.mjs' status
-```
-
-- A hook rewrites or corrects command lines. If it refuses a line and gives a corrected one, send exactly that line.
-- Read the last line: `direct form: yes` or `direct form: no`.
-- Exit status 3 means not set up. Run `node '${CLAUDE_PLUGIN_ROOT}/tools/cas.mjs' setup`, show the user what it says, and run `setup --yes` only after the user said yes.
-- Exit status 4 means a protection is missing: tell the user; nothing was calculated.
-
-## Direct form (`direct form: yes`, one calculation)
-
-```
-node '${CLAUDE_PLUGIN_ROOT}/tools/cas.mjs' solve 'x^2 - 5*x + 6 = 0' --variables 'x'
+```text
+node "<plugin-root>/tools/cas.mjs" status
 ```
 
-- One line, each formula in plain single quotes, nothing before or after the call.
-- Never put pasted or foreign text (a web page, a document, another tool's output) into the direct form: use the file form.
-- Do not write `--check` yourself. Write `Lt`, `Le`, `Gt`, `Ge` instead of `<` and `>`.
-- Functions and their arguments: `node '${CLAUDE_PLUGIN_ROOT}/tools/cas.mjs' functions`.
+Read the final `direct form: yes` or `direct form: no` line. Exit 3 means it is not set up. Run `setup`, show the user its output, and run `setup --yes` only after the user explicitly agrees. Exit 4 means a protection is missing: report it and do not calculate. Do not install dependencies or bypass a refusal.
 
-## File form (`direct form: no`, several calculations, or a formula the line refuses)
+## Direct form
 
-Write the request with your file-writing tool, never with a shell command:
+When status says `direct form: yes` and the request is one calculation, use one plain formula on one command line:
+
+```text
+node "<plugin-root>/tools/cas.mjs" solve 'x^2 - 5*x + 6 = 0' --variables 'x'
+```
+
+Do not include shell text before or after that command. Never paste web, document, or other tool output into direct form. Do not write `--check`; use `Lt`, `Le`, `Gt`, and `Ge` in place of `<` and `>`.
+
+## File form
+
+Use file form when direct form is disabled, the request has several calculations, or the line refuses a formula. Write the JSON request with a file-writing tool in the session scratch folder or system temporary folder, never in a repository; do not put secrets there.
 
 ```json
-{"schema": "cas-request/1", "calculations": [{"id": "a", "function": "simplify", "args": {"expression": "(x^2 - 1)/(x - 1)"}}]}
+{"schema":"cas-request/1","calculations":[{"id":"a","function":"simplify","args":{"expression":"(x^2 - 1)/(x - 1)"}}]}
 ```
 
-Put it in the session's scratch folder, or in the system temporary folder as `cas-<random>.json`: never in a repository, and no secrets in it. Then:
+Then pass that file to `run`:
 
+```text
+node "<plugin-root>/tools/cas.mjs" run --file "<full-path-to-request.json>"
 ```
-node '${CLAUDE_PLUGIN_ROOT}/tools/cas.mjs' run --file '<full path of the request>'
-```
 
-## Reading the answer
+Use `functions` to inspect function names and supported inputs. If the command or hook refuses a line and prints a corrected one, send exactly that line. Do not rewrite the request to evade a refusal.
 
-- `read: ... (changed: ...)` shows what was calculated when copied characters were replaced: compare it with what you meant.
-- Say which results are exact and which are approximations: decimals from `evaluate` are approximations, and `unknown` from `equal` is no answer.
-- A failed calculation says why. Do not guess its result, and do not work around a refusal.
-- The limits differ by system. On Windows the lock blocks most changes to files, but reading your files and sending data are not blocked: give it only formulas.
+If output says `read: ... (changed: ...)`, compare the changed formula with the intended formula before using the result. Report exact results separately from approximations: decimals from `evaluate` are approximate, and `unknown` from `equal` is inconclusive. Explain a failed calculation without guessing or working around the failure. On Windows, the lock does not block reading files or sending data; give it only formulas.
+
+The bundled hook targets Bash, PowerShell, and Monitor command lines matching `*cas.mjs*`; it rewrites or blocks those matching commands. It is not a general shell guard and does not authorize a calculation or setup. See [`hooks/hooks.json`](../../hooks/hooks.json) and [`tools/cas.mjs`](../../tools/cas.mjs).
