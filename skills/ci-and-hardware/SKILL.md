@@ -5,6 +5,8 @@ description: "Use when building, testing or linting: CI-first checks, build outp
 
 # CI and shared hardware
 
+For analysis of an already authorized hardware trace, use the explicitly invoked [Imperium-Tools hardware-trace skill](../../plugins/imperium-tools/skills/hardware-trace/SKILL.md). It does not authorize starting a workload, collecting live telemetry or changing hardware; follow the scope and lease rules below for any authorized collection.
+
 Role: shared. Lane: core. Load when: building, testing or linting, or running checks on shared hardware.
 
 ## CI-first checks
