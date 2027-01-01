@@ -73,14 +73,15 @@ test('a docs-only PR traces its trigger, jobs, xhost scope and missing gate depe
   assert.match(toolsWorkflow, /node-version: 24/);
   assert.match(toolsWorkflow, /tests\/imperium-tools\/coverage\.test\.mjs/);
   assert.match(toolsWorkflow, /tests\/imperium-tools\/repo/);
-  assert.match(toolsWorkflow, /scripts\/check-tools-repo\.mjs/);
-  assert.match(toolsWorkflow, /--release/);
   assert.match(toolsWorkflow, /tests\/cas\/removal\.py/);
   assert.match(toolsWorkflow, /tests\/cas\/real\.mjs/);
   assert.doesNotMatch(toolsWorkflow, /macos-latest|ubuntu-24\.04-arm/);
   assert.match(workflow, /release-inventory\.mjs .* --plugins \./);
   assert.match(workflow, /node --test tests\/check-docs/);
   assert.ok(read('tests/check-docs/tool-skills.test.mjs').length > 0);
+  assert.match(jobs.get('tools-pin'), /node scripts\/check-tools-repo\.mjs/);
+  assert.match(jobs.get('tools-pin'), /node --test "tests\/imperium-tools\/\*\*\/\*\.test\.mjs"/);
+  assert.match(jobs.get('tools-pin'), /--release/);
   assert.equal(need('xhost'), 'scope');
   assert.equal(need('tools'), 'scope');
   assert.match(jobs.get('tools'), /uses: \.\/\.github\/workflows\/tools\.yml/);

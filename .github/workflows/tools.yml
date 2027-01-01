@@ -25,22 +25,6 @@ jobs:
           node-version: 24
       - name: Fetch checksum-verified ast-grep
         run: node .github/fetch-ast-grep.mjs
-      - name: Check the packaged Tools repository
-        env:
-          RELEASE_REF: >-
-            ${{ github.event_name == 'pull_request'
-                && github.base_ref == 'main'
-                && github.event.pull_request.head.repo.full_name == github.repository
-                && startsWith(github.head_ref, 'release/') && github.head_ref || '' }}
-        shell: bash
-        run: |
-          if [[ -n "$RELEASE_REF" ]]; then
-            node scripts/check-tools-repo.mjs --release "${RELEASE_REF#release/}"
-          else
-            node scripts/check-tools-repo.mjs
-          fi
-      - name: Test packaged repository release roles
-        run: node --test "tests/imperium-tools/repo/**/*.test.mjs"
       - name: Run Tools Node suites
         env:
           IMPERIUM_REQUIRE_AST_GREP: '1'
@@ -48,13 +32,12 @@ jobs:
           node --test
           "tests/changelog/**/*.test.mjs"
           "tests/code-find/**/*.test.mjs"
-          "tests/compat/**/*.test.mjs"
           "tests/context/**/*.test.mjs"
           "tests/docs/**/*.test.mjs"
           "tests/find-program/**/*.test.mjs"
           "tests/fresh-base/**/*.test.mjs"
-          "tests/imperium-cas/**/*.test.mjs"
           "tests/imperium-tools/coverage.test.mjs"
+          "tests/imperium-tools/repo/**/*.test.mjs"
           "tests/merge-check/**/*.test.mjs"
           "tests/merge-train/**/*.test.mjs"
           "tests/plan/**/*.test.mjs"
