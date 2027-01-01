@@ -61,7 +61,6 @@ const WORKFLOW_PATHS = ['workflows/security-assess.js'];
 // DCT-ORCH-PROFILE ships the coordinator profile and its authority guide in every host package.
 const ORCHESTRATOR_PROFILE_PATHS = [
   'agents/orchestrator.md',
-  'profiles/README.md',
   'workflows/AGENTS.orchestrator.md',
 ];
 // The CLI-capable runner packs also carry the workflow's orchestration contract files.

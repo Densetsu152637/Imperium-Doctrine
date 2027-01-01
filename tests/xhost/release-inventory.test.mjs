@@ -27,7 +27,7 @@ const EVERYDAY_GUIDES = ['skills/everyday-tasks/files.md', 'skills/everyday-task
 const CONFLICT_RULE = 'scripts/check-docs/conflicts.mjs';
 const CLAUDE_ONLY_CHECK_SCRIPTS = ['scripts/check-blood-examples.mjs'];
 const RUNNER_CHECK_SCRIPTS = ['scripts/check-docs/workflow-effects.mjs'];
-const ORCHESTRATOR_PROFILE_PATHS = ['agents/orchestrator.md', 'profiles/README.md', 'workflows/AGENTS.orchestrator.md'];
+const ORCHESTRATOR_PROFILE_PATHS = ['agents/orchestrator.md', 'workflows/AGENTS.orchestrator.md'];
 const RUNNER_PACKAGE_PATHS = ['scripts/workflows/orchestrator.mjs'];
 const CODE_AUDIT_PATHS = [
   'scripts/code-audit.mjs',
@@ -318,7 +318,7 @@ test('the reviewed adjustment matches the actual added paths selected for every 
   const additions = selectedAdditionsByHost();
   for (const host of Object.keys(HOST_COUNTS)) {
     const runnerPack = host === 'codex' || host === 'antigravity';
-    assert.equal(additions[host].length, { 'claude-code': 235, codex: 188, antigravity: 187, generic: 182 }[host], host);
+    assert.equal(additions[host].length, { 'claude-code': 234, codex: 187, antigravity: 186, generic: 181 }[host], host);
     assert.deepEqual(ORCHESTRATOR_PROFILE_PATHS.filter((file) => !additions[host].includes(file)), [], `${host} coordinator profile and docs`);
     assert.deepEqual(RUNNER_PACKAGE_PATHS.filter((file) => additions[host].includes(file)),
       runnerPack ? RUNNER_PACKAGE_PATHS : [], `${host} coordinator runner dependency`);
