@@ -10,12 +10,13 @@ An IWC 1.1 build also loads this pack. It ignores the `[hosts]` table, so it doe
 
 ## Dispatch
 
-Root alone uses `spawn_agent` with a Doctrine brief from the Brief contents section of the dispatch skill. Keep `Role: leaf` and `Profile: <name>` in the brief. Harness role instructions have host priority. Record conflicts with a Doctrine profile so the harness can be refined.
+Root spawns one `doctrine:orchestrator` per swarm with a Doctrine coordination brief. The orchestrator dispatches only the workers assigned in that brief, reconciles their results and reports to root. Root retains authorization, external actions, acceptance, integration and publication. Keep the exact role and profile tag in each brief. Harness role instructions have host priority. Record conflicts with a Doctrine profile so the harness can be refined.
 
 Until the host carries the workflow manifest into Ratio turns (I5), use a native root for Doctrine work and the native column below. Use the Ratio column only when the running host supports the manifest and `context_load` in harness turns.
 
 | Goal or profile | Native | Ratio with manifest support |
 | ---- | ---- | ---- |
+| Orchestrator | `agent: "doctrine:orchestrator"` | Root-designated driver with bounded handoffs when custom roles are unavailable |
 | Implementer or tester, code goal | `agent: "doctrine:implementer"` or `agent: "doctrine:tester"` | `harness: "aedile"`, code craft with the brief's check command |
 | Critic | `agent: "doctrine:critic"`, `role: "critic"`, `critiques: <task id>` | `harness: "consul"` |
 | Explorer or validator with fixed steps | `agent: "doctrine:<profile>"` | `harness: "apparitor"` with the steps and tools named |

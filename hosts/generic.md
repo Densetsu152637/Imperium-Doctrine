@@ -12,9 +12,9 @@ This is the fallback for any host that loads an `AGENTS.md` at the repository ro
 
 ## Dispatch and agents
 
-- Where the host can start another agent with a fresh context, root dispatches leaves with the brief schema and reads the result file. Where it cannot, root executes each leaf role itself in sequence, loading that leaf's entrance (`workflows/AGENTS.leaf.md`) and profile before the work and returning to root duties after.
-- Without agent definitions, a profile is the Markdown file `profiles/AGENTS.<profile>.md`; open it as the leaf's role.
-- Do not run leaves in parallel unless the host documents that its agents are isolated from each other's working tree.
+- Root may start one `doctrine:orchestrator` for a swarm. It coordinates only the workers named in root's brief and returns reconciliation to root. If the host has no custom developer roles or cannot start agents, root designates one driver to carry the orchestrator profile and execute the same bounded coordination with handoffs; root retains authorization, external actions, acceptance, integration and publication.
+- Without custom agent definitions, use the canonical Markdown profile `agents/<profile>.md`. For `orchestrator`, the root-designated driver executes that profile with bounded handoffs; other profiles remain leaf roles.
+- An orchestrator may dispatch only its assigned worker batch; other leaves never dispatch. Do not run workers in parallel unless the host documents that its agents are isolated from each other's working tree.
 
 ## Model and effort
 
@@ -25,7 +25,7 @@ Tiers inherit the host's current model and effort: Doctrine names a tier and the
 Use command checks where Node is available. Review the remaining rules manually.
 
 - Git guard: no force-push, no stash, no history rewrite, no commit or push outside the assigned branch.
-- Leaf guard: a leaf never dispatches, never pushes to a branch it does not own and never merges.
+- Leaf guard: ordinary leaves never dispatch, push to a branch they do not own or merge. Only the orchestrator may dispatch its already-assigned worker batch; it cannot expand authority or merge.
 - Result gate: a leaf returns one result file in the schema before it stops.
 - Request queue: this pack installs no hooks, so nothing is recorded and no turn is held. Run `node scripts/ledger.mjs queue --host generic --session <id> add "<request>"` for each owner request, and `list` before ending a turn.
 - Intake gate, skill guard, output trim, prompt reminder and lesson capture: follow the owner file for each, applying it by hand.

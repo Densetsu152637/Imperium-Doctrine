@@ -27,7 +27,7 @@ export async function settings(root, host, file) {
   return { root, tiers, choices }
 }
 
-/** Bind a workflow call to a leaf profile. Invalid agent names, tiers and model identifiers fail before spawn. */
+/** Bind a workflow call to a Doctrine agent profile. Invalid names, tiers and model identifiers fail before spawn. */
 export async function request(config, brief, options) {
   const name = /^doctrine:([a-z][a-z0-9-]*)$/.exec(options.agentType)?.[1]
   if (!name) throw new Error('Invalid agent profile')
@@ -36,8 +36,9 @@ export async function request(config, brief, options) {
   const choice = Object.hasOwn(config.choices, tier) && config.choices[tier]
   if (!choice) throw new Error('Unknown tier ' + tier)
   if (!/^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$/.test(choice.model)) throw new Error('Invalid model id')
+  const role = name === 'orchestrator' ? 'an orchestrator' : 'a leaf'
   const prompt = [
-    'Act as a leaf in the Doctrine installation at ' + config.root + '. Resolve profile links from agents/' + name + '.md.',
+    'Act as ' + role + ' in the Doctrine installation at ' + config.root + '. Resolve profile links from agents/' + name + '.md.',
     agentBody(profile), brief, 'Return only JSON matching ' + JSON.stringify(options.schema),
   ].join('\n\n')
   return { prompt, schema: options.schema, tier, model: choice.model, effort: choice.effort ?? options.effort }
