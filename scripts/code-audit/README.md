@@ -40,21 +40,25 @@ If a scan is incomplete, contains unsupported language files, or a changed sourc
 
 ## Rule pack API
 
-Guide-specific rule modules export a default factory:
+Each rule module exports a default factory and a named `guideCapabilities` map keyed by the language guide slug. The registry passes that module metadata to `defineRulePack`, which validates all five per-guide capability records against every rule's `guide` field. A factory-returned map is used only when the module does not export one (as with the core standards factory). A missing rule or map fails registry construction. A minimal factory module looks like this:
 
 ```js
+export const guideCapabilities = {
+  'typescript-javascript': {
+    class: { status: 'partial', reason: 'Typed evidence identifies candidates only.' },
+    interface: { status: 'unsupported', reason: 'Consumer substitutability is not proven.' },
+    inheritance: { status: 'unsupported', reason: 'Subtype behavior is not modeled.' },
+    standards: { status: 'partial', reason: 'Only the named static convention is checked.' },
+    dependencies: { status: 'partial', reason: 'Only verified local edges are available.' },
+  },
+};
+
 export default function createRulePack({ helpers }) {
   return {
     id: 'guide-group',
     version: '1.0.0',
     title: 'Guide group',
-    capabilities: {
-      class: { status: 'not-applicable', reason: 'This guide does not prescribe class structure.' },
-      interface: { status: 'partial', reason: 'Static consumer seams are available.' },
-      inheritance: { status: 'unsupported', reason: 'Subtype behavior is not modeled.' },
-      standards: { status: 'supported', reason: 'Applicable checks use shared token facts.' },
-      dependencies: { status: 'partial', reason: 'Only verified local static edges are available.' },
-    },
+    capabilities: guideCapabilities['typescript-javascript'],
     rules: [{
       id: 'specific-check',
       title: 'Specific check',
@@ -73,4 +77,4 @@ export default function createRulePack({ helpers }) {
 
 Each capability must be explicitly `supported`, `partial`, `unsupported`, or `not-applicable`, with a plain-language reason. Each rule must name one known guide, declare non-empty language IDs, and return `{ applicable, reason, perFileApplicability, findings, abstentions? }`. Per-file applicability contains exactly one `{ path, applicable, reason }` item for each scanned file. A finding uses `{ ruleId, path, line, reason, evidence, correction? }`; its path must identify a scanned file and its positive line number must fall within that file. It must explain the structural evidence without copying source text. Unknown or malformed evidence belongs in `abstentions` with a scanned path, line when known, and reason.
 
-The registry exports `defineRulePack(factory)` to validate a trusted module's descriptor, `runRules` to apply the literal list of shipped packs, and `guideCoverage()` to return the complete guide inventory and rule mapping. Shared helpers currently expose `sourceFacts(file)`, `staticImportEdges(graph, filePath)`, and `unsupportedSyntax(file)`. Rules should be deterministic, read-only, bounded by scan limits, and must not access the network, execute source, follow paths, or emit unsupported recommendations. Adding a guide rule requires positive, close-negative, malformed or unknown-evidence, applicability, and stable-output fixtures before its literal import is added to the registry.
+The registry exports `defineRulePack(factory, producerGuideCapabilities)` to validate a trusted module's descriptor and named metadata, `runRules` to apply the literal list of shipped packs, and `guideCoverage()` to return the complete guide inventory and rule mapping. Shared helpers currently expose `sourceFacts(file)`, `staticImportEdges(graph, filePath)`, and `unsupportedSyntax(file)`. Rules should be deterministic, read-only, bounded by scan limits, and must not access the network, execute source, follow paths, or emit unsupported recommendations. Adding a guide rule requires positive, close-negative, malformed or unknown-evidence, applicability, and stable-output fixtures before its literal import is added to the registry.

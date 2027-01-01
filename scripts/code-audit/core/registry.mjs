@@ -1,16 +1,16 @@
-import standards from './packs/standards.mjs';
-import structure from '../structure/index.mjs';
-import build from '../rules/build/index.mjs';
-import dynamic from '../rules/dynamic/index.mjs';
-import functional from '../rules/functional/index.mjs';
-import managed from '../rules/managed/index.mjs';
-import native from '../rules/native/index.mjs';
-import systems from '../rules/systems/index.mjs';
-import web from '../rules/web/index.mjs';
+import * as standards from './packs/standards.mjs';
+import * as structure from '../structure/index.mjs';
+import * as build from '../rules/build/index.mjs';
+import * as dynamic from '../rules/dynamic/index.mjs';
+import * as functional from '../rules/functional/index.mjs';
+import * as managed from '../rules/managed/index.mjs';
+import * as native from '../rules/native/index.mjs';
+import * as systems from '../rules/systems/index.mjs';
+import * as web from '../rules/web/index.mjs';
 import { GUIDE_INVENTORY, buildGuideCoverage } from './guide-coverage.mjs';
 import { sourceFacts, staticImportEdges, unsupportedSyntax } from './evidence.mjs';
 
-const FACTORY_LIST = [standards, structure, build, dynamic, functional, managed, native, systems, web];
+const FACTORY_MODULES = [standards, structure, build, dynamic, functional, managed, native, systems, web];
 const CAPABILITIES = ['class', 'interface', 'inheritance', 'standards', 'dependencies'];
 const STATUSES = new Set(['supported', 'partial', 'unsupported', 'not-applicable']);
 
@@ -31,12 +31,14 @@ function validatePack(pack) {
 
 export const helpers = Object.freeze({ sourceFacts, staticImportEdges, unsupportedSyntax });
 /** Validate and instantiate one trusted shipped factory against the stable pack contract. */
-export function defineRulePack(factory) {
+export function defineRulePack(factory, producerGuideCapabilities) {
   if (typeof factory !== 'function') throw new TypeError('Rule pack factory must be a function.');
-  return validatePack(factory({ helpers }));
+  const pack = factory({ helpers });
+  const guideCapabilities = producerGuideCapabilities ?? pack.guideCapabilities;
+  return validatePack({ ...pack, guideCapabilities });
 }
 
-export const rulePacks = Object.freeze(FACTORY_LIST.map(defineRulePack));
+export const rulePacks = Object.freeze(FACTORY_MODULES.map((module) => defineRulePack(module.default, module.guideCapabilities)));
 if (new Set(rulePacks.map((pack) => pack.id)).size !== rulePacks.length) throw new TypeError('Rule registry repeats a pack id.');
 const GUIDE_COVERAGE = Object.freeze(buildGuideCoverage(rulePacks));
 
