@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -127,6 +127,15 @@ test('tools-pin: offline checks reject a destination mode that differs from the 
   const { checkout } = fixture(t);
   editLock(checkout, (value) => { value.files[PLAN].mode = '100755'; });
   assert.match(errorsOf(checkCopy(checkout)), /scripts\/plan\.mjs: mode differs from the lock/);
+});
+
+test('tools-pin: hw_trace stays a directory-only Python tool and requires its module entry point', (t) => {
+  const { checkout } = fixture(t);
+  assert.ok(Object.hasOwn(lock.files, 'scripts/hw_trace/__main__.py'));
+  assert.equal(Object.hasOwn(lock.files, 'scripts/hw_trace.mjs'), false);
+  assert.equal(existsSync(join(checkout, 'scripts/hw_trace.mjs')), false);
+  rmSync(join(checkout, 'scripts/hw_trace/__main__.py'));
+  assert.match(errorsOf(checkCopy(checkout)), /scripts\/hw_trace\/__main__\.py: missing/);
 });
 
 test('tools-pin: the explicit migration update writes a release and removes what it no longer holds', (t) => {

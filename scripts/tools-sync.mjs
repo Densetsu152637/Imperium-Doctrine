@@ -29,11 +29,11 @@ const HISTORICAL_COPY = Object.freeze({
   directories: Object.freeze(['plan', 'changelog-assemble']),
 });
 const EXPANDED_TOOLS = Object.freeze([
-  'context', 'retire', 'fresh-base', 'merge-train', 'publish-check', 'code-find', 'docs', 'merge-check', 'hw_trace',
+  'context', 'retire', 'fresh-base', 'merge-train', 'publish-check', 'code-find', 'docs', 'merge-check',
 ]);
 const EXPANDED_COPY = Object.freeze({
   files: Object.freeze([...HISTORICAL_COPY.files, ...EXPANDED_TOOLS.map((name) => name + '.mjs'), 'find-program.mjs']),
-  directories: Object.freeze([...HISTORICAL_COPY.directories, ...EXPANDED_TOOLS, 'lib']),
+  directories: Object.freeze([...HISTORICAL_COPY.directories, ...EXPANDED_TOOLS, 'hw_trace', 'lib']),
 });
 const FIX = 'Update the mirror from the verified embedded source and lock together.';
 const VERSION = /^\d+\.\d+\.\d+$/;
