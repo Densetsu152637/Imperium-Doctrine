@@ -1,15 +1,17 @@
 import { finding, unsupportedSyntax } from '../evidence.mjs';
 
 export default function createRulePack() {
-  return {
-    id: 'standards', version: '1.0.0', title: 'Standards',
-    capabilities: {
+  const capabilities = {
       class: { status: 'unsupported', reason: 'No language AST or type checker is used.' },
       interface: { status: 'unsupported', reason: 'No language AST or type checker is used.' },
       inheritance: { status: 'unsupported', reason: 'No language AST or type checker is used.' },
       standards: { status: 'supported', reason: 'Token-aware debug-console call detection for JavaScript-family source.' },
       dependencies: { status: 'partial', reason: 'Static relative imports are resolved; dynamic and package imports are not.' },
-    },
+  };
+  return {
+    id: 'standards', version: '1.0.0', title: 'Standards',
+    capabilities,
+    guideCapabilities: { 'typescript-javascript': capabilities },
     rules: [{
       id: 'no-console-debug', title: 'Review debug console calls', severity: 'advisory', languages: ['javascript-family'], guide: 'typescript-javascript', reference: 'Conventions — remove temporary debug output',
       analyze({ files, helpers }) {

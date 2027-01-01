@@ -1,4 +1,5 @@
 import standards from './packs/standards.mjs';
+import structure from '../structure/index.mjs';
 import build from '../rules/build/index.mjs';
 import dynamic from '../rules/dynamic/index.mjs';
 import functional from '../rules/functional/index.mjs';
@@ -9,7 +10,7 @@ import web from '../rules/web/index.mjs';
 import { GUIDE_INVENTORY, buildGuideCoverage } from './guide-coverage.mjs';
 import { sourceFacts, staticImportEdges, unsupportedSyntax } from './evidence.mjs';
 
-const FACTORY_LIST = [standards, build, dynamic, functional, managed, native, systems, web];
+const FACTORY_LIST = [standards, structure, build, dynamic, functional, managed, native, systems, web];
 const CAPABILITIES = ['class', 'interface', 'inheritance', 'standards', 'dependencies'];
 const STATUSES = new Set(['supported', 'partial', 'unsupported', 'not-applicable']);
 

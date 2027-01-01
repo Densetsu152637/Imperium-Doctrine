@@ -12,6 +12,14 @@ export const guideCapabilities = {
   webassembly: caps(cap('not-applicable', 'WebAssembly exports are module boundaries, not classes.'), cap('partial', 'Text-format exports are counted; binary modules and host bindings are not inspected.'), cap('not-applicable', 'WebAssembly has no class inheritance.'), cap('partial', 'Text-format modules with many exports are flagged for boundary review; cost needs profiling.'), cap('unsupported', 'Imports, source-language bindings and runtime capabilities are not resolved.')),
 };
 function caps(classCap, interfaceCap, inheritance, standards, dependencies) { return { class: classCap, interface: interfaceCap, inheritance, standards, dependencies }; }
+function aggregateCapabilities(byGuide) {
+  return Object.fromEntries(['class', 'interface', 'inheritance', 'standards', 'dependencies'].map((key) => {
+    const entries = Object.values(byGuide).map((entry) => entry[key]);
+    const statuses = new Set(entries.map((entry) => entry.status));
+    const status = statuses.size === 1 ? entries[0].status : entries.some((entry) => ['supported', 'partial'].includes(entry.status)) ? 'partial' : 'unsupported';
+    return [key, cap(status, 'Aggregate of ' + entries.length + ' guide-specific capability records; see guideCapabilities for each source and reason.')];
+  }));
+}
 const info = {
   react: ['no-async-effect-callback', 'Effects', ['javascript-family']], css: ['review-important', 'Conventions', ['css']], html: ['noopener-for-blank-target', 'Safety', ['html']], sql: ['review-select-star', 'Conventions', ['sql']], solidity: ['avoid-tx-origin-auth', 'Safety', ['solidity']], 'godot-scene': ['disconnect-signal-subscriptions', 'Godot scene contracts', ['godot-scene']], webassembly: ['review-export-surface', 'Conventions', ['webassembly']],
 };
@@ -122,6 +130,6 @@ export default function createRulePack({ helpers }) {
     },
   }));
   // Each guide rule exposes its own capability facts; the pack-level matrix is the union used by discovery.
-  const capabilities = Object.fromEntries(['class', 'interface', 'inheritance', 'standards', 'dependencies'].map((key) => [key, cap('partial', `Web guide checks expose bounded ${key} evidence only; see per-guide capability entries.`)]));
+  const capabilities = aggregateCapabilities(guideCapabilities);
   return { id: 'guide-web', version: '1.0.0', title: 'Web language guide checks', capabilities, guideCapabilities, rules, helpers };
 }
