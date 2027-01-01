@@ -115,7 +115,7 @@ The workflow never pushes, publishes or merges to a protected branch. Root does,
 | The same implementer and critic for a forest's repairs | batch repairs, until the train's pull request is open |
 | Merge evidence and checks per forest | the join's test run on the train head |
 | CI-first: no local suites | the join's runs, under a lease |
-| At most 32 nodes per release train | the size of this train; the next ordinary train has the limit again |
+| Ordinary release-train version arithmetic | the derived version from completed implementation node IDs |
 
 **Never suspended:** the security review before anything leaves the machine, permissions, protected branches, publishing authority, the hardware lease, test strictness and private-data rules. Work outside the train keeps the ordinary rules at all times.
 

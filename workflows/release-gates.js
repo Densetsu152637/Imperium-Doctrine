@@ -200,6 +200,8 @@ const GATE3 = {
     tagExists: { type: 'boolean' },
     tagCommit: { type: 'string' },
     pins: { type: 'array', items: { type: 'object', properties: { file: { type: 'string' }, version: { type: 'string' } }, required: ['file', 'version'] } },
+    baseTagCommit: { type: 'string' },
+    latestReleasedTag: { type: 'string' },
     trainRecordCurrent: { type: 'boolean' },
     trainNodeIds: { type: 'array', items: { type: 'string' } },
   },
@@ -247,6 +249,8 @@ const eval3 = (p, r, head) => {
     else {
       if (p.version !== derived.version) bad.push(`train target ${p.version} is not derived target ${derived.version}`)
       if (p.tag !== derived.tag) bad.push(`train tag ${p.tag} is not derived tag ${derived.tag}`)
+      if (r.baseTagCommit !== p.train.baseCommit) bad.push('base tag does not peel to the recorded baseline commit')
+      if (r.latestReleasedTag !== p.train.baseTag) bad.push('recorded baseline is not the latest released tag for this channel')
       if (r.trainRecordCurrent !== true) bad.push('train record is stale or its commits are not all reachable from the release head')
       const reported = Array.isArray(r.trainNodeIds) ? [...new Set(r.trainNodeIds)].sort() : []
       if (JSON.stringify(reported) !== JSON.stringify(derived.nodeIds)) bad.push('train node evidence is incomplete or differs from the record')
@@ -297,7 +301,7 @@ const FACTS = (p) => `Package ${p.name} in ${p.repo}, release ${p.version}, plan
 const G = {
   1: (p) => `Gate 1. In ${p.repo}: run a fetch, then report the current branch, the repository's default branch, whether the working tree is clean (no tracked or untracked changes), whether the branch equals its remote branch after the fetch (not behind, not ahead), and the full SHA of the head commit.`,
   2: (p) => `Gate 2. For the head commit of ${p.repo} (report its full SHA as sha), list every check run of every workflow on that exact SHA with the gh CLI (read only), with each run's name and conclusion. List every leg of every job and matrix, not a summary; use an empty conclusion for a run still pending.`,
-  3: (p) => `Gate 3. In ${p.repo}: read the version from the package manifest (manifestVersion) and the newest release heading of ${p.changelog || 'the changelog file'} (changelogVersion, the version string only). ${(p.pins || []).length ? `Read the version each of these files names: ${p.pins.join(', ')} (pins, one entry per file).` : 'Report pins as an empty list.'} ${p.train ? `Read release/train.json and verify every listed node commit and baseCommit are ancestors of the release head. Independently enumerate completed implementation node IDs merged after baseCommit and report the sorted distinct IDs as trainNodeIds; set trainRecordCurrent true only if the record is current, complete and the listed IDs/commits match repository history. Retries and metadata-only rows do not count.` : ''} Report whether the tag ${p.tag} already exists locally or on the remote (tagExists) and the full SHA it points to (tagCommit, empty when it does not exist). Do not create or move a tag.`,
+  3: (p) => `Gate 3. In ${p.repo}: read the version from the package manifest (manifestVersion) and the newest release heading of ${p.changelog || 'the changelog file'} (changelogVersion, the version string only). ${(p.pins || []).length ? `Read the version each of these files names: ${p.pins.join(', ')} (pins, one entry per file).` : 'Report pins as an empty list.'} ${p.train ? `Read release/train.json. Resolve and peel its baseTag; report the peeled commit as baseTagCommit and the latest released tag for that channel as latestReleasedTag. Verify every listed node commit and baseCommit are ancestors of the release head. Independently enumerate completed implementation node IDs merged after baseCommit and report the sorted distinct IDs as trainNodeIds; set trainRecordCurrent true only if the record is current, complete and the listed IDs/commits match repository history. Retries and metadata-only rows do not count.` : ''} Report whether the tag ${p.tag} already exists locally or on the remote (tagExists) and the full SHA it points to (tagCommit, empty when it does not exist). Do not create or move a tag.`,
   4: (p) => `Gate 4. ${lease} Then, in ${p.repo}, run exactly this command and nothing else: ${p.dryRun}. Report its exit code as exit and the list of files it says it would include as files (one path per entry, as printed). If the command is not allowed to run, set leaseGranted true, exit -1 and files empty.`,
 }
 
