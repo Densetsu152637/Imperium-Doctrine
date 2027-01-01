@@ -35,6 +35,7 @@ const CODE_AUDIT_PATHS = [
   'scripts/code-audit/core/evidence.mjs',
   'scripts/code-audit/core/files.mjs',
   'scripts/code-audit/core/graph.mjs',
+  'scripts/code-audit/core/guide-coverage.mjs',
   'scripts/code-audit/core/lexer.mjs',
   'scripts/code-audit/core/registry.mjs',
   'scripts/code-audit/core/packs/standards.mjs',
@@ -47,6 +48,8 @@ const CODE_AUDIT_PATHS = [
   'scripts/code-audit/rules/web/index.mjs',
   'scripts/code-audit/structure/index.mjs',
 ];
+const CODE_AUDIT_SKILL = 'skills/code-audit/SKILL.md';
+const CODE_AUDIT_SKILL_STUB = '.agents/skills/code-audit/SKILL.md';
 const CLAUDE_TRAIN_VERSION_PATHS = ['scripts/train-version.mjs'];
 const TRAIN_VERSION_GUIDE = 'skills/operations/train-version.md';
 const ASSET_DESIGN_ENTRY = 'skills/asset-design/SKILL.md';
@@ -235,7 +238,7 @@ function selectedAdditionsByHost() {
   return Object.fromEntries(loadRegistry(root).hosts.map((host) => {
     const runnerPack = host.id === 'codex' || host.id === 'antigravity';
     const selected = selectFiles(host, root).files;
-    const skillContents = new Map(selected.filter((file) => file === ASSET_DESIGN_ENTRY)
+    const skillContents = new Map(selected.filter((file) => [ASSET_DESIGN_ENTRY, CODE_AUDIT_SKILL].includes(file))
       .map((file) => [file, readFileSync(join(root, file))]));
     const generated = [...runnerFiles(host, root), ...skillStubs(host, skillContents)].map(([path]) => path);
     const files = [...new Set([...selected, ...generated])];
@@ -248,7 +251,8 @@ function selectedAdditionsByHost() {
       file.startsWith('scripts/pursue/check-in/') || file === 'workflows/security-assess.js' ||
       file.startsWith('orchestrations/security-assess/') || (file === 'scripts/pursue/ledger.mjs' && host.id !== 'claude-code') ||
       file.startsWith('scripts/plan/view/') || file === 'scripts/plan/reach.mjs' || file === 'scripts/plan/repos.mjs' ||
-      (host.id === 'claude-code' && CODE_AUDIT_PATHS.includes(file)) ||
+      (host.id === 'claude-code' && CODE_AUDIT_PATHS.includes(file)) || file === CODE_AUDIT_SKILL ||
+      (host.id !== 'claude-code' && file === CODE_AUDIT_SKILL_STUB) ||
       (host.id === 'claude-code' && CLAUDE_TRAIN_VERSION_PATHS.includes(file)) || file === TRAIN_VERSION_GUIDE ||
       POLICY_PATHS.includes(file) || PURSUE_TIMEOUT_PATHS.includes(file) || TOOLS_COPY_PATHS.includes(file) || file === 'scripts/tools-sync/README.md' || file === 'scripts/merge-train/README.md' ||
       (file === CONNECTOR_GUIDE && host.id !== 'claude-code') ||
@@ -274,9 +278,11 @@ test('the reviewed adjustment matches the actual added paths selected for every 
   const additions = selectedAdditionsByHost();
   for (const host of Object.keys(HOST_COUNTS)) {
     const runnerPack = host === 'codex' || host === 'antigravity';
-    assert.equal(additions[host].length, { 'claude-code': 230, codex: 182, antigravity: 181, generic: 177 }[host], host);
+    assert.equal(additions[host].length, { 'claude-code': 232, codex: 184, antigravity: 183, generic: 179 }[host], host);
     assert.deepEqual(CODE_AUDIT_PATHS.filter((file) => additions[host].includes(file)),
       host === 'claude-code' ? CODE_AUDIT_PATHS : [], `${host} code-audit files`);
+    assert.equal(additions[host].includes(CODE_AUDIT_SKILL), true, `${host} code-audit skill`);
+    assert.equal(additions[host].includes(CODE_AUDIT_SKILL_STUB), host !== 'claude-code', `${host} code-audit skill stub`);
     assert.deepEqual(CLAUDE_TRAIN_VERSION_PATHS.filter((file) => additions[host].includes(file)),
       host === 'claude-code' ? CLAUDE_TRAIN_VERSION_PATHS : [], `${host} train-version script`);
     assert.ok(additions[host].includes(TRAIN_VERSION_GUIDE), `${host} train-version guide`);

@@ -105,6 +105,8 @@ jobs:
           --test-reporter-destination=stdout --test-reporter-destination=stderr tests/orchestrations
       - name: Check workflow golden traces
         run: node scripts/workflow-trace.mjs
+      - name: Test code-audit
+        run: node --test tests/code-audit
       - name: Validate changelog fragments
         run: node scripts/changelog-assemble.mjs --version 0.0.0 --dry-run
       - name: Test request queue splitting
