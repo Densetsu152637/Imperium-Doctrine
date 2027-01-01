@@ -7,6 +7,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:f
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { GOLDEN, computeSurface } from './surface.mjs';
+import { handle as leafGuard } from '../../../scripts/hooks/leaf-guard.mjs';
 
 const golden = JSON.parse(readFileSync(GOLDEN, 'utf8'));
 
@@ -39,6 +40,33 @@ test('the surface covers the expected counts', () => {
   assert.equal(Object.keys(golden.skills).length, 26);
   assert.equal(golden.skills['code-audit'].description, 'Use when auditing code.');
   assert.match(golden.agentsMdSha256, /^[0-9a-f]{64}$/);
+});
+
+test('Claude keeps Agent and Task at root while the orchestrator returns structured assignments', () => {
+  const host = readFileSync('hosts/claude-code.md', 'utf8');
+  assert.match(host, /orchestrator may coordinate and assign only workers authorized in the root brief/);
+  assert.match(host, /returns a structured assignment batch to root/);
+  assert.match(host, /root forwards each worker brief and reconciles returns/);
+  assert.match(host, /orchestrator has no direct `Agent` or `Task` access/);
+  assert.match(host, /Ordinary leaves also have no `Agent` or `Task` access/);
+  assert.match(host, /Do not grant generic or recursive dispatch/);
+  assert.match(host, /orchestrator[^\n]*does not call `Agent` or `Task`/);
+  assert.match(readFileSync('hooks/hooks.json', 'utf8'), /"matcher": "Agent\|Task"[\s\S]*?leaf-guard\.mjs/);
+
+  for (const [profile, agentId] of [['orchestrator', 'coordinator-1'], ['implementer', 'worker-1']]) {
+    for (const tool_name of ['Agent', 'Task']) {
+      const decision = leafGuard({
+        hook_event_name: 'PreToolUse',
+        tool_name,
+        agent_id: agentId,
+        agent_type: `doctrine:${profile}`,
+      });
+      assert.equal(decision?.hookSpecificOutput?.permissionDecision, 'deny', `${profile} cannot use ${tool_name}`);
+    }
+  }
+  for (const tool_name of ['Agent', 'Task']) {
+    assert.equal(leafGuard({ hook_event_name: 'PreToolUse', tool_name }), null, `root may use ${tool_name}`);
+  }
 });
 
 test('an unmutated copy equals the golden (the mutation harness is sound)', () => {
