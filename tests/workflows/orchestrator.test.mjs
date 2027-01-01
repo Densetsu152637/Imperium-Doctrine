@@ -66,4 +66,3 @@ test('unplanned child work and merge-authority fields are rejected', async () =>
   await assigned.plan({ event: 'plan', phase: 'Build', candidates: [candidate] })
   assert.throws(() => assigned.claim('unplanned-child', { child: 'implement-node' }, 'child'), /Unassigned/)
 })
-
