@@ -1,5 +1,7 @@
 # Swarm train publication
 
+Role: root. Lane: core. Load when: publishing a swarm train.
+
 ## Publication
 
 The workflow never pushes, publishes or merges to a protected branch. Root does, under `doctrine:git-publication`:
