@@ -116,7 +116,7 @@ function makeRule(config) {
         const matches = config.language === 'javascript-family'
           ? facts.tokens.flatMap((token, index) => token.type === 'identifier' && ['eval', 'Function'].includes(token.value) && facts.tokens[index + 1]?.value === '(' ? [{ line: token.line }] : [])
           : [...code.matchAll(config.pattern)]
-            .filter((match) => config.language !== 'php' || !/\bfunction\s*$/i.test(code.slice(code.lastIndexOf('\n', match.index) + 1, match.index)))
+            .filter((match) => config.language !== 'php' || !/\bfunction\s*$/i.test(code.slice(0, match.index)))
             .map((match) => ({ line: lineAt(file.source, match.index) }));
         for (const match of matches) {
           findings.push(finding({ ruleId: config.id, path: file.path, line: match.line, reason: config.reason,

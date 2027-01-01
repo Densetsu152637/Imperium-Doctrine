@@ -55,10 +55,10 @@ test('Perl flags parenthesized and whitespace string eval but ignores block eval
 
 test('PHP flags extract calls but ignores variable, member and function declarations', () => {
   const rule = byGuide.get('php');
-  const file = { path: 'src/extract.php', language: 'php', source: '$extract = $value;\n$object->extract = $value;\nfunction extract($input) {}\nextract($input);\n' };
+  const file = { path: 'src/extract.php', language: 'php', source: '$extract = $value;\n$object->extract = $value;\nfunction\nextract($input) {}\nextract($input);\n' };
   const outcome = rule.analyze({ files: [file], graph: { edges: [] }, helpers, options: {} });
   validateRuleOutcome(pack.id, rule.id, outcome, [file], rule.languages);
-  assert.deepEqual(outcome.findings.map((item) => item.line), [4]);
+  assert.deepEqual(outcome.findings.map((item) => item.line), [5]);
 });
 
 test('near-miss identifiers and block forms stay clear across guide rules', () => {
