@@ -1,5 +1,7 @@
 # Swarm trains
 
+When a swarm train leaves, derive each repository's version from that repository's own released baseline and distinct completed implementation node IDs. Use the `release/train.json` schema and counting rules in [release-train prep](../operations/release.md#release-train-prep). This applies to internal nodes too; count each ID once, and keep retries, metadata-only rows, unfinished work and previously released IDs out. Experimental tag channels are separate from the three numeric version fields and never take a counter suffix. The train-wide check still needs the ordinary owner approval and release gates.
+
 Role: root. Lane: core. Load when: a swarm builds forests of a plan or roadmap, or the owner says "zerg it", "zerg this" or "zerg the roadmap".
 
 **Swarm or zerg.** The only difference: a swarm has a bounded tier, so it can afford more remote CI. A zerg is so fast that remote CI cannot keep up, so it runs fewer remote checks. Fewer means fewer remote runs, never fewer tests: the same suites run locally at every join, and nothing is finished or published without the full local run and the final remote run.
