@@ -20,6 +20,7 @@ A skill that is absent from an installed host is an installation fault: use [hos
 | `asset-design-skill` | Look at this screenshot of our sprite sheet and tell me which frames are visibly broken. | `media-analysis` |
 | `browser-verification-skill` | I changed the checkout screens. Update the written user path so I can review it. | `user-journeys` |
 | `ci-and-hardware-skill` | Our GitHub Actions build and test workflow is slow. Add a matrix and caching to it. | `github-actions` |
+| `code-audit-skill` | What does a dependency cycle mean in a JavaScript project? Just explain. | `none` |
 | `coding-skill` | This function returns the wrong total for some orders. Find the cause before changing anything. | `debugging` |
 | `containers-skill` | What is the difference between a container and a virtual machine? Just explain. | `none` |
 | `data-analysis-skill` | Compare two charting libraries for us and cite your sources. | `research` |
