@@ -53,6 +53,14 @@ test('Perl flags parenthesized and whitespace string eval but ignores block eval
   assert.deepEqual(outcome.findings.map((item) => item.line), [1, 2]);
 });
 
+test('shell flags quoted eval operands while ignoring eval inside quoted text', () => {
+  const rule = byGuide.get('shell');
+  const file = { path: 'src/quoted-eval.sh', language: 'shell', source: 'echo "eval $input"\neval "$input"\n' };
+  const outcome = rule.analyze({ files: [file], graph: { edges: [] }, helpers, options: {} });
+  validateRuleOutcome(pack.id, rule.id, outcome, [file], rule.languages);
+  assert.deepEqual(outcome.findings.map((item) => item.line), [2]);
+});
+
 test('PHP flags extract calls but ignores variable, member and function declarations', () => {
   const rule = byGuide.get('php');
   const file = { path: 'src/extract.php', language: 'php', source: '$extract = $value;\n$object->extract = $value;\nfunction\nextract($input) {}\nextract($input);\n' };
