@@ -1,0 +1,106 @@
+import '../sandbox-home.mjs';
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import createRulePack, { guideCapabilities } from '../../scripts/code-audit/rules/build/index.mjs';
+import { defineRulePack, helpers, validateRuleOutcome } from '../../scripts/code-audit/core/registry.mjs';
+
+const pack = defineRulePack(createRulePack);
+const cases = [
+  { guide: 'build-systems', file: 'CMakeLists.txt', source: 'include_directories(include)\n', negative: 'target_include_directories(app PRIVATE include)\n' },
+  { guide: 'config-formats', file: 'settings.yaml', source: 'enabled: on\n', negative: 'enabled: "on"\n' },
+  { guide: 'nix', file: 'flake.nix', source: 'with pkgs;\n', negative: 'let tool = pkgs.git;\nin tool\n' },
+  { guide: 'terraform', file: 'main.tf', source: 'module "network" {\n  source = "https://example.invalid/network.git"\n}\n', negative: 'module "network" {\n  source = "https://example.invalid/network.git?ref=0123456789abcdef"\n}\n', expectedLine: 2 },
+  { guide: 'shaders', file: 'main.wgsl', source: 'let n = normalize(v);\n', negative: 'if (length(v) > 0.0) {\n  let n = normalize(v);\n}\n' },
+  { guide: 'hdl', file: 'top.sv', source: 'module top;\nendmodule\n', negative: '`default_nettype none\nmodule top;\nendmodule\n' },
+  { guide: 'gpu-compute', file: 'kernel.cu', source: 'run<<<grid, block>>>(data);\n', negative: 'run<<<grid, block>>>(data);\nauto error = cudaGetLastError();\n' },
+];
+
+function ruleFor(guide) { return pack.rules.find((rule) => rule.guide === guide); }
+function fileFor(guide, file, source) { return { path: file, source, bytes: Buffer.byteLength(source), language: guide }; }
+function run(rule, files) { return rule.analyze({ files, graph: { edges: [], unresolved: [] }, helpers, options: {} }); }
+
+test('build guide pack declares all guide references, limits, and capability statuses', () => {
+  assert.equal(pack.id, 'guide-build');
+  assert.equal(pack.rules.length, cases.length);
+  for (const item of cases) {
+    const rule = ruleFor(item.guide);
+    assert.ok(rule, `missing ${item.guide} rule`);
+    assert.equal(rule.languages[0], item.guide);
+    assert.ok(rule.reference.length > 0);
+    assert.ok(rule.limits.length > 0);
+    assert.deepEqual(guideCapabilities[item.guide], pack.capabilities);
+  }
+});
+
+for (const item of cases) {
+  test(`${item.guide} check reports precise evidence and ignores a close negative`, () => {
+    const rule = ruleFor(item.guide);
+    const positive = fileFor(item.guide, item.file, item.source);
+    const outcome = run(rule, [positive]);
+    validateRuleOutcome(pack.id, rule.id, outcome, [positive], rule.languages);
+    assert.equal(outcome.applicable, true);
+    assert.equal(outcome.findings.length, 1);
+    assert.equal(outcome.findings[0].path, item.file);
+    assert.equal(outcome.findings[0].line, item.expectedLine ?? 1);
+    assert.ok(outcome.findings[0].evidence.length > 0);
+    assert.ok(outcome.findings[0].correction.length > 0);
+
+    const negative = fileFor(item.guide, item.file, item.negative);
+    const clean = run(rule, [negative]);
+    validateRuleOutcome(pack.id, rule.id, clean, [negative], rule.languages);
+    assert.equal(clean.findings.length, 0);
+  });
+
+  test(`${item.guide} check ignores comments and literals and abstains outside its supported path`, () => {
+    const rule = ruleFor(item.guide);
+    const cleanSource = item.guide === 'build-systems' ? '# include_directories(fake)\nset(note "include_directories(fake)")\n'
+      : item.guide === 'config-formats' ? '# enabled: on\nenabled: "on"\n'
+        : item.guide === 'nix' ? '# with pkgs;\nmessage = "with pkgs;";\n'
+          : item.guide === 'terraform' ? '# source = "https://example.invalid/x.git"\noutput "text" { value = "source = \\"https://example.invalid/x.git\\"" }\n'
+            : item.guide === 'shaders' ? '// let n = normalize(v);\nconst text = "normalize(v)";\n'
+              : item.guide === 'hdl' ? '// `default_nettype wire\n/* `default_nettype wire */\n'
+                : '// run<<<grid, block>>>(data);\nconst char* text = "run<<<grid, block>>>(x)";\n';
+    const file = fileFor(item.guide, item.file, cleanSource);
+    const outcome = run(rule, [file]);
+    validateRuleOutcome(pack.id, rule.id, outcome, [file], rule.languages);
+    assert.equal(outcome.findings.length, 0);
+
+    const unsupported = fileFor('python', `${item.file}.py`, 'unsupported and malformed {\n');
+    const abstained = run(rule, [unsupported]);
+    validateRuleOutcome(pack.id, rule.id, abstained, [unsupported], rule.languages);
+    assert.equal(abstained.applicable, false);
+    assert.equal(abstained.findings.length, 0);
+  });
+}
+
+test('Terraform computed module sources produce an explicit abstention', () => {
+  const rule = ruleFor('terraform');
+  const file = fileFor('terraform', 'main.tf', 'module "network" {\n  source = local.module_source\n}\n');
+  const outcome = run(rule, [file]);
+  validateRuleOutcome(pack.id, rule.id, outcome, [file], rule.languages);
+  assert.equal(outcome.applicable, false);
+  assert.equal(outcome.findings.length, 0);
+  assert.match(outcome.abstentions[0].reason, /computed module source/);
+});
+
+test('Make clean targets are checked separately from CMake and ignore declared phony targets', () => {
+  const rule = ruleFor('build-systems');
+  const unsafe = fileFor('build-systems', 'Makefile', 'clean:\n\trm -rf build\n');
+  const result = run(rule, [unsafe]);
+  validateRuleOutcome(pack.id, rule.id, result, [unsafe], rule.languages);
+  assert.equal(result.findings.length, 1);
+  assert.equal(result.findings[0].line, 1);
+  const safe = fileFor('build-systems', 'Makefile', '.PHONY: clean\nclean:\n\trm -rf build\n');
+  const clean = run(rule, [safe]);
+  validateRuleOutcome(pack.id, rule.id, clean, [safe], rule.languages);
+  assert.equal(clean.findings.length, 0);
+});
+
+test('mixed guide and unsupported inputs preserve one applicability row per file', () => {
+  const rule = ruleFor('nix');
+  const files = [fileFor('nix', 'flake.nix', 'with pkgs;\n'), fileFor('python', 'script.py', 'with pkgs;\n')];
+  const outcome = run(rule, files);
+  validateRuleOutcome(pack.id, rule.id, outcome, files, rule.languages);
+  assert.equal(outcome.perFileApplicability.length, 2);
+  assert.deepEqual(outcome.perFileApplicability.map((row) => row.applicable), [true, false]);
+});
