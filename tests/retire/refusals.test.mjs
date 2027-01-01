@@ -1,3 +1,4 @@
+import '../sandbox-home.mjs';
 // One test per refusal of the retire step. Git is a stand-in that would let everything else through, so each test
 // fails when its own check is taken away.
 import assert from 'node:assert/strict';

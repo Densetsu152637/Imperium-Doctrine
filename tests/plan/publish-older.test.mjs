@@ -1,3 +1,4 @@
+import '../sandbox-home.mjs';
 // Ways in which something that was thrown away once came back into the live plan, or could have: older pull requests that are
 // opened again, reverts, lines and files that Git puts together, killed publishers. All with real Git, and each ends in a
 // question or leaves the live plan as it is.

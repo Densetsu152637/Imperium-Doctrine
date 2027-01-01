@@ -1,3 +1,4 @@
+import '../../sandbox-home.mjs';
 // The CI workflow's scope decision and final gate (.github/ci-scope.mjs).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

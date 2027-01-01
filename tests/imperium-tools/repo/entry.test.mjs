@@ -1,3 +1,4 @@
+import '../../sandbox-home.mjs';
 // The repository's scripts run when started through a link (as from the macOS temp folder), and empty release notes fail.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

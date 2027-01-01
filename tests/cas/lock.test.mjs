@@ -1,3 +1,4 @@
+import '../sandbox-home.mjs';
 // The CAS lock file: what is installed to run it is exactly two packages, and every file has a hash.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

@@ -1,3 +1,4 @@
+import '../sandbox-home.mjs';
 // A rename or delete that Windows refuses for a moment, because another process has the file open, is repeated; one that
 // stays refused gives up and leaves the plan as it was. A transaction file of a later version stops every command.
 import assert from 'node:assert/strict';

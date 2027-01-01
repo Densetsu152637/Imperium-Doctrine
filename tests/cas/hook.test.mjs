@@ -1,3 +1,4 @@
+import '../sandbox-home.mjs';
 // The hook and, behind it, the tool: in the real shells, with a marker that shows any second command.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

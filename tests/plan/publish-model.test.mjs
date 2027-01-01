@@ -1,3 +1,4 @@
+import '../sandbox-home.mjs';
 // Random sequences of events against the promises of publish; see publish-model.mjs. First the decision alone, by the
 // thousand, then a few of the same sequences with the real command and real Git, which must do what the model does.
 import assert from 'node:assert/strict';

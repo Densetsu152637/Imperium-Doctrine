@@ -1,3 +1,4 @@
+import '../sandbox-home.mjs';
 // Agents that go on reporting while root publishes.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

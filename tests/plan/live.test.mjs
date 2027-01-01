@@ -1,3 +1,4 @@
+import '../sandbox-home.mjs';
 // One live plan for all worktrees and hosts, and who may do what there. Numbers in the names are the acceptance checks.
 import '../quiet-git.mjs';
 import assert from 'node:assert/strict';

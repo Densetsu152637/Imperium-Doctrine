@@ -1,3 +1,4 @@
+import '../sandbox-home.mjs';
 // The formats in tools/plan/FORMATS.md, held byte for byte, and the settings that name the tool's release and folder.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';

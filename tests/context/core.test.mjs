@@ -1,3 +1,4 @@
+import '../sandbox-home.mjs';
 import childProcess from 'node:child_process';
 import fs from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';

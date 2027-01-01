@@ -1,3 +1,4 @@
+import '../sandbox-home.mjs';
 // accept, the guard on `set status done`, and the new keys beside the previous release. Numbers are the acceptance checks.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

@@ -1,3 +1,4 @@
+import '../sandbox-home.mjs';
 // The changelog fragment assembler (tools/changelog-assemble.mjs) against temporary repository folders: fragment
 // parsing, ordering and section grouping, insertion under the version heading, refusal of a malformed fragment with no
 // partial write, idempotence on an empty changelog.d, and the CLI exit codes.

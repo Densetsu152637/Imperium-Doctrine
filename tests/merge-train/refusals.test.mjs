@@ -1,3 +1,4 @@
+import '../sandbox-home.mjs';
 // The merge train's refusals that need no GitHub: preflight, admission, building a train, waiting and cleaning up.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

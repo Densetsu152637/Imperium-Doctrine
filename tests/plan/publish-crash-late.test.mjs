@@ -1,3 +1,4 @@
+import '../sandbox-home.mjs';
 // A publisher that dies while it writes, pushes or opens the pull request.
 import { test } from 'node:test';
 import { killRounds, STEPS } from './publish-helpers.mjs';

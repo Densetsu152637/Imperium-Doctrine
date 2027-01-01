@@ -1,3 +1,4 @@
+import '../../sandbox-home.mjs';
 // The repository checks. Each test breaks a valid temporary repository in one way and expects that rule's message.
 // Strings that the private-data rule rejects are built from pieces, so that this file passes the rule itself.
 import '../../quiet-git.mjs';

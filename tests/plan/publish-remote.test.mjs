@@ -1,3 +1,4 @@
+import '../sandbox-home.mjs';
 // Where publish writes to and where it never does. The remote is a bare repository in the temporary folder, and GitHub is
 // invented.
 import '../quiet-git.mjs';

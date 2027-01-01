@@ -1,3 +1,4 @@
+import '../sandbox-home.mjs';
 // A roadmap batch or an interrupted write must stay usable when local main moves past the commit it was recorded on.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

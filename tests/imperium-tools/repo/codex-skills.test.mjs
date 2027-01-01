@@ -1,3 +1,4 @@
+import '../../sandbox-home.mjs';
 // The Codex manifest must declare the skills folder, and every skill in it must be there for both hosts.
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';

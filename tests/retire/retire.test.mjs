@@ -1,3 +1,4 @@
+import '../sandbox-home.mjs';
 // The worktree retire step against real git repositories in a temporary folder: eager retirement of merged or pushed
 // worktrees with their build output, and every safety refusal (dirty, unpushed, ignored non-build files, locked,
 // current directory inside, primary checkout).

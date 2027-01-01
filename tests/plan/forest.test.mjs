@@ -1,3 +1,4 @@
+import '../sandbox-home.mjs';
 // Forest fields, schema 3 and the checks I1 to I8.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

@@ -1,3 +1,4 @@
+import '../sandbox-home.mjs';
 // The report runs when started through a link, as an installed or linked plugin folder may be.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

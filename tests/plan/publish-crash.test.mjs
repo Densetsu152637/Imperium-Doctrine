@@ -1,3 +1,4 @@
+import '../sandbox-home.mjs';
 // A publisher that dies while it compares and commits. The later steps are in a file of their own, so both run side by side.
 import { test } from 'node:test';
 import { killRounds, STEPS } from './publish-helpers.mjs';

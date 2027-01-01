@@ -1,3 +1,4 @@
+import '../sandbox-home.mjs';
 import assert from 'node:assert/strict';
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
@@ -18,11 +19,45 @@ function expectedTarget(source) {
     : source;
 }
 
+const sandboxPreloadTargets = new Set([
+  'tests/cas/cas.test.mjs', 'tests/cas/hook.test.mjs', 'tests/cas/lock.test.mjs',
+  'tests/changelog/assemble.test.mjs', 'tests/code-find/answers.test.mjs', 'tests/code-find/cli.test.mjs',
+  'tests/context/aggregate.test.mjs', 'tests/context/chunks.test.mjs', 'tests/context/cli.test.mjs',
+  'tests/context/core.test.mjs', 'tests/context/policy.test.mjs', 'tests/context/quality.test.mjs',
+  'tests/context/ranking.test.mjs', 'tests/context/stats.test.mjs', 'tests/context/store.test.mjs',
+  'tests/context/windows.test.mjs', 'tests/docs/check.test.mjs', 'tests/docs/find.test.mjs',
+  'tests/docs/sync.test.mjs', 'tests/find-program/runners.test.mjs', 'tests/imperium-tools/coverage.test.mjs',
+  'tests/merge-check/merge-check.test.mjs', 'tests/merge-train/merge-train.test.mjs',
+  'tests/merge-train/refusals.test.mjs', 'tests/plan/accept.test.mjs', 'tests/plan/claims.test.mjs',
+  'tests/plan/concurrency.test.mjs', 'tests/plan/external-compat.test.mjs', 'tests/plan/external.test.mjs',
+  'tests/plan/forest-group.test.mjs', 'tests/plan/forest-ops.test.mjs', 'tests/plan/forest-work.test.mjs',
+  'tests/plan/forest.test.mjs', 'tests/plan/formats.test.mjs', 'tests/plan/live-primary.test.mjs',
+  'tests/plan/live.test.mjs', 'tests/plan/plan.test.mjs', 'tests/plan/policy.test.mjs',
+  'tests/plan/previous-release.test.mjs', 'tests/plan/primary-commit.test.mjs', 'tests/plan/primary-moved.test.mjs',
+  'tests/plan/publish-busy.test.mjs', 'tests/plan/publish-crash-late.test.mjs', 'tests/plan/publish-crash.test.mjs',
+  'tests/plan/publish-merge.test.mjs', 'tests/plan/publish-model.test.mjs', 'tests/plan/publish-older.test.mjs',
+  'tests/plan/publish-remote.test.mjs', 'tests/plan/publish.test.mjs', 'tests/plan/rename.test.mjs',
+  'tests/plan/requirements.test.mjs', 'tests/plan/roadmap.test.mjs', 'tests/plan/shared.test.mjs',
+  'tests/plan/status.test.mjs', 'tests/plan/sync.test.mjs', 'tests/plan/transaction.test.mjs',
+  'tests/plan/usable.test.mjs', 'tests/plan/view-model.test.mjs', 'tests/plan/view.test.mjs',
+  'tests/publish-check/publish-check.test.mjs', 'tests/retire/refusals.test.mjs', 'tests/retire/retire.test.mjs',
+  'tests/retire/short-paths.test.mjs', 'tests/usage-report/entry.test.mjs', 'tests/usage-report/usage-report.test.mjs',
+  'tests/imperium-tools/repo/check-repo.test.mjs', 'tests/imperium-tools/repo/ci-scope.test.mjs',
+  'tests/imperium-tools/repo/codex-skills.test.mjs', 'tests/imperium-tools/repo/entry.test.mjs',
+  'tests/imperium-tools/repo/hardware-trace.test.mjs', 'tests/imperium-tools/repo/workflows.test.mjs',
+]);
+
 function expectedMapping(source) {
-  if (source.startsWith('tests/repo/')) return 'repo-relocation';
-  if (source.startsWith('tests/hw_trace/')) return 'existing-identical';
-  if (source === 'tests/quiet-git.mjs') return 'existing-adapted';
-  return 'same-path';
+  const target = expectedTarget(source);
+  const existing = source.startsWith('tests/repo/')
+    ? 'repo-relocation'
+    : source.startsWith('tests/hw_trace/')
+      ? 'existing-identical'
+      : source === 'tests/quiet-git.mjs'
+        ? 'existing-adapted'
+        : 'same-path';
+  if (!sandboxPreloadTargets.has(target)) return existing;
+  return existing === 'same-path' ? 'sandbox-preload' : `${existing}+sandbox-preload`;
 }
 
 test('coverage manifest is pinned to the complete source test asset inventory', async () => {
@@ -45,6 +80,29 @@ test('coverage manifest is pinned to the complete source test asset inventory', 
     assert.match(entry.sourceSha256, /^[0-9a-f]{64}$/, `${entry.source} source digest`);
     assert.match(entry.sourceBlob, /^[0-9a-f]{40}$/, `${entry.source} source Git blob`);
     assert.equal(entry.mapping, expectedMapping(entry.source), `${entry.source} mapping provenance`);
+  }
+});
+
+test('sandbox preload adaptations preserve each source test payload', async () => {
+  const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+  assert.equal(sandboxPreloadTargets.size, 71);
+  for (const target of sandboxPreloadTargets) {
+    const content = await readFile(path.resolve(root, target), 'utf8');
+    const relativeImport = target.startsWith('tests/imperium-tools/repo/')
+      ? '../../sandbox-home.mjs'
+      : '../sandbox-home.mjs';
+    const preload = `import '${relativeImport}';`;
+    assert.ok(content.startsWith(`${preload}\n`) || content.startsWith(`${preload}\r\n`), `${target} directly loads the sandbox first`);
+
+    if (target === 'tests/imperium-tools/coverage.test.mjs') {
+      assert.equal(manifest.entries.some((entry) => entry.target === target), false, 'the Doctrine verifier is not part of the upstream test inventory');
+      continue;
+    }
+    const entry = manifest.entries.find((candidate) => candidate.target === target);
+    assert.ok(entry, `${target} has a coverage provenance entry`);
+    if (entry.mapping !== 'sandbox-preload') continue;
+    const payload = content.slice(content.indexOf('\n') + 1);
+    assert.equal(createHash('sha256').update(payload).digest('hex'), entry.sourceSha256, `${target} retains its pinned source payload`);
   }
 });
 

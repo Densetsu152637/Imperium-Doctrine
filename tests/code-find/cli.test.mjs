@@ -1,3 +1,4 @@
+import '../sandbox-home.mjs';
 // The command line around the engine: finding it, limits, refusals and what an answer says. No ast-grep needed
 // except where a test is marked live.
 import assert from 'node:assert/strict';

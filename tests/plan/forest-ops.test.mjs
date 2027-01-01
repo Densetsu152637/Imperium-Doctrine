@@ -1,3 +1,4 @@
+import '../sandbox-home.mjs';
 // Forest edit commands, and the existing edits on a plan with forests.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

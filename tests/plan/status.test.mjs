@@ -1,3 +1,4 @@
+import '../sandbox-home.mjs';
 // plan status: what is left, merged, released and waiting on the owner, read from the plan and the cached facts.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

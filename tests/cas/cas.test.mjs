@@ -1,3 +1,4 @@
+import '../sandbox-home.mjs';
 // The Node entry: normalising, setup, program lookup and the direct form. No Python and no network is used:
 // a recorder stands in for every program the tool starts.
 import assert from 'node:assert/strict';

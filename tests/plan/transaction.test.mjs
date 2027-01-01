@@ -1,3 +1,4 @@
+import '../sandbox-home.mjs';
 // A process that dies in the middle of a change of several files. Numbers in the names are the acceptance checks.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
