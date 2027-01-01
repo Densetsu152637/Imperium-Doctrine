@@ -9,10 +9,12 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { LOCK, checkCopy, hashOf, main, updateCopy, verifyCopy } from '../../scripts/tools-sync.mjs';
+import { EXTRA_LOCK, LOCK, checkCopy, hashOf, main, updateCopy, verifyCopy } from '../../scripts/tools-sync.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const lock = JSON.parse(readFileSync(join(root, LOCK), 'utf8'));
+const extraLock = JSON.parse(readFileSync(join(root, EXTRA_LOCK), 'utf8'));
+const pinnedFiles = { ...lock.files, ...extraLock.files };
 const PLAN = 'scripts/plan.mjs';
 
 const git = (dir, ...args) => execFileSync('git', ['-C', dir, '-c', 'user.name=Test', '-c', 'user.email=test@example.com',
@@ -26,6 +28,11 @@ const editLock = (dir, change) => {
   const value = JSON.parse(read(dir, LOCK));
   change(value);
   put(dir, LOCK, JSON.stringify(value));
+};
+const editExtraLock = (dir, change) => {
+  const value = JSON.parse(read(dir, EXTRA_LOCK));
+  change(value);
+  put(dir, EXTRA_LOCK, JSON.stringify(value));
 };
 
 const sandbox = (t) => {
@@ -48,12 +55,13 @@ const commitRelease = (source, versions) => {
 const fixture = (t) => {
   const { checkout, source, options } = sandbox(t);
   put(checkout, LOCK, read(root, LOCK));
+  put(checkout, EXTRA_LOCK, read(root, EXTRA_LOCK));
   mkdirSync(dirname(join(checkout, 'plugins/imperium-tools/tools')), { recursive: true });
   cpSync(join(root, 'plugins/imperium-tools/tools'), join(checkout, 'plugins/imperium-tools/tools'), { recursive: true });
-  for (const [path, entry] of Object.entries(lock.files)) {
+  for (const [path, entry] of Object.entries(pinnedFiles)) {
     mkdirSync(dirname(join(checkout, path)), { recursive: true });
     cpSync(join(root, path), join(checkout, path));
-    put(source, entry.source, read(root, path).replaceAll('\r\n', '\n'));
+    put(source, entry.source, read(root, entry.source).replaceAll('\r\n', '\n'));
   }
   commitRelease(source, [lock.version]);
   return { checkout, source, options };
@@ -65,6 +73,12 @@ const errorsOf = (result) => {
 };
 
 test('tools-pin: the committed copy matches its lock', () => {
+  assert.equal(Object.keys(lock.files).length, 116);
+  assert.equal(Object.keys(extraLock.files).length, 47);
+  assert.equal(Object.keys(pinnedFiles).length, 163);
+  assert.equal(lock.version, '0.5.1');
+  assert.equal(lock.commit, '62785f667a1e4ab78ea6ab6137896c13c8f43f8d');
+  assert.equal(extraLock.commit, lock.commit);
   assert.deepEqual(checkCopy(root).error, undefined);
 });
 
@@ -105,17 +119,21 @@ test('tools-pin: a file changed together with its hash fails the embedded-source
   put(checkout, PLAN, changed);
   editLock(checkout, (value) => { value.files[PLAN].sha256 = hashOf(Buffer.from(changed)); });
   assert.equal(checkCopy(checkout).ok, true);
-  assert.match(errorsOf(verifyCopy(checkout)), /plugins\/imperium-tools\/tools\/plan\.mjs: differs from the lock/);
+  assert.match(errorsOf(verifyCopy(checkout)), /plugins\/imperium-tools\/tools\/plan\.mjs: differs from its source digest/);
 });
 
 test('tools-pin: offline verification rejects a wrong embedded commit, missing source and extra source', (t) => {
   const { checkout } = fixture(t);
   editLock(checkout, (value) => { value.version = '0.4.0'; });
+  editExtraLock(checkout, (value) => { value.version = '0.4.0'; value.files = {}; });
   assert.match(errorsOf(verifyCopy(checkout)), /version must be 0\.5\.1/);
   put(checkout, LOCK, read(root, LOCK));
+  put(checkout, EXTRA_LOCK, read(root, EXTRA_LOCK));
   editLock(checkout, (value) => { value.commit = 'a'.repeat(40); });
+  editExtraLock(checkout, (value) => { value.commit = 'a'.repeat(40); });
   assert.match(errorsOf(verifyCopy(checkout)), /commit must be the verified embedded source/);
   put(checkout, LOCK, read(root, LOCK));
+  put(checkout, EXTRA_LOCK, read(root, EXTRA_LOCK));
   rmSync(join(checkout, 'plugins/imperium-tools/tools/plan.mjs'));
   assert.match(errorsOf(verifyCopy(checkout)), /plan\.mjs: missing embedded source/);
   put(checkout, 'plugins/imperium-tools/tools/plan.mjs', read(root, 'plugins/imperium-tools/tools/plan.mjs'));
@@ -127,6 +145,43 @@ test('tools-pin: offline checks reject a destination mode that differs from the 
   const { checkout } = fixture(t);
   editLock(checkout, (value) => { value.files[PLAN].mode = '100755'; });
   assert.match(errorsOf(checkCopy(checkout)), /scripts\/plan\.mjs: mode differs from the lock/);
+});
+
+test('tools-pin: the extra lock rejects missing, duplicate and cross-pin entries', (t) => {
+  const { checkout } = fixture(t);
+  editExtraLock(checkout, (value) => { delete value.files['scripts/code-find.mjs']; });
+  assert.match(errorsOf(checkCopy(checkout)), /nothing is listed for scripts\/code-find\.mjs/);
+
+  put(checkout, EXTRA_LOCK, read(root, EXTRA_LOCK));
+  editExtraLock(checkout, (value) => { value.files[PLAN] = lock.files[PLAN]; });
+  assert.match(errorsOf(checkCopy(checkout)), /scripts\/plan\.mjs is also listed in scripts\/imperium-tools\.lock\.json/);
+
+  put(checkout, EXTRA_LOCK, read(root, EXTRA_LOCK));
+  editExtraLock(checkout, (value) => { value.commit = 'a'.repeat(40); });
+  assert.match(errorsOf(checkCopy(checkout)), /repository, version and commit must match/);
+});
+
+test('tools-pin: the hw_trace README transform is exact, identified and digest-pinned', (t) => {
+  const { checkout } = fixture(t);
+  const path = 'scripts/hw_trace/README.md';
+  const entry = extraLock.files[path];
+  const source = read(checkout, entry.source);
+  const mapped = read(checkout, path);
+  let expected = source;
+  for (const [from, to] of [
+    ['../../../../.github/workflows/ci.yml', 'https://github.com/Densetsu152637/Imperium-Tools/blob/62785f667a1e4ab78ea6ab6137896c13c8f43f8d/.github/workflows/ci.yml'],
+    ['../../../../tests/hw_trace', 'https://github.com/Densetsu152637/Imperium-Tools/tree/62785f667a1e4ab78ea6ab6137896c13c8f43f8d/tests/hw_trace'],
+    ['../../../../docs/journeys/hardware-trace/compare.md', 'https://github.com/Densetsu152637/Imperium-Tools/blob/62785f667a1e4ab78ea6ab6137896c13c8f43f8d/docs/journeys/hardware-trace/compare.md'],
+  ]) expected = expected.replace(from, to);
+  assert.equal(mapped, expected);
+  assert.equal(verifyCopy(checkout).ok, true);
+
+  editExtraLock(checkout, (value) => { value.files[path].transform = 'hw-trace-readme-links/2'; });
+  assert.match(errorsOf(checkCopy(checkout)), /has an unsupported transform/);
+
+  put(checkout, EXTRA_LOCK, read(root, EXTRA_LOCK));
+  put(checkout, path, mapped.replace('/tree/62785f667a1e4ab78ea6ab6137896c13c8f43f8d/tests/hw_trace', '/tree/62785f667a1e4ab78ea6ab6137896c13c8f43f8d/tests/other'));
+  assert.match(errorsOf(checkCopy(checkout)), /scripts\/hw_trace\/README\.md: differs from the lock/);
 });
 
 test('tools-pin: hw_trace stays a directory-only Python tool and requires its module entry point', (t) => {
@@ -206,8 +261,9 @@ test('tools-pin: expanded releases copy all required roots and reject extra file
   assert.deepEqual(Object.keys(updated.value.files).sort(), paths.map((path) => `scripts/${path}`).sort());
   assert.equal(checkCopy(checkout).ok, true);
   assert.throws(() => read(checkout, stale), { code: 'ENOENT' });
-  for (const version of ['0.10.0', '1.0.0']) {
+  for (const version of ['0.4.0', '0.5.0']) {
     editLock(checkout, (value) => { value.version = version; });
+    editExtraLock(checkout, (value) => { value.version = version; });
     assert.equal(checkCopy(checkout).ok, true);
   }
 
@@ -237,6 +293,7 @@ test('tools-pin: an expanded lock cannot drop roots, widen the scope, or mix rel
   put(checkout, LOCK, original);
 
   editLock(checkout, (value) => { value.version = '0.2.0'; });
+  editExtraLock(checkout, (value) => { value.version = '0.2.0'; });
   assert.match(errorsOf(checkCopy(checkout)), /scripts\/find-program\.mjs is not a copied path/);
   editLock(checkout, (value) => { ADDED_FILES.forEach((path) => delete value.files[`scripts/${path}`]); });
   assert.equal(checkCopy(checkout).ok, true);
@@ -244,14 +301,12 @@ test('tools-pin: an expanded lock cannot drop roots, widen the scope, or mix rel
 });
 
 test('tools-pin: the tag check catches an omitted file even when its directory still has a locked file', (t) => {
-  const { checkout, options } = taggedFixture(t, ['0.3.0'], [...HISTORICAL_FILES, ...ADDED_FILES]);
-  const updated = updateCopy(checkout, '0.3.0', options);
-  assert.equal(updated.ok, true, updated.error?.join('\n'));
-  const dropped = 'scripts/lib/other.mjs';
+  const { checkout } = fixture(t);
+  const dropped = 'scripts/lib/helpers.mjs';
   rmSync(join(checkout, dropped));
   editLock(checkout, (value) => { delete value.files[dropped]; });
   assert.equal(checkCopy(checkout).ok, true);
-  assert.equal(verifyCopy(checkout).ok, false);
+  assert.match(errorsOf(verifyCopy(checkout)), /plugins\/imperium-tools\/tools\/lib\/helpers\.mjs: embedded source is not in the mirror lock/);
 });
 
 test('tools-pin: an incomplete expanded tag leaves the checkout and lock untouched', (t) => {

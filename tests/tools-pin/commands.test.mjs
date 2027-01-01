@@ -31,7 +31,9 @@ test('tools-pin: the pin guide names the pinned version and every copied entry p
   const guide = readFileSync(join(root, 'scripts/tools-sync/README.md'), 'utf8');
   const sentence = guide.split('\n').find((line) => line.startsWith('The current `'));
   assert.ok(sentence?.startsWith(`The current \`${version}\` pin covers`), sentence);
-  const { files } = JSON.parse(readFileSync(join(root, 'scripts/imperium-tools.lock.json'), 'utf8'));
+  const { files: baseFiles } = JSON.parse(readFileSync(join(root, 'scripts/imperium-tools.lock.json'), 'utf8'));
+  const { files: extraFiles } = JSON.parse(readFileSync(join(root, 'scripts/imperium-tools-extra.lock.json'), 'utf8'));
+  const files = { ...baseFiles, ...extraFiles };
   const covered = sentence.split('Pins below')[0];
   const roots = new Set(Object.keys(files).map((path) => path.split('/')[1].replace(/\.mjs$/, '')));
   for (const name of roots) assert.ok(covered.includes(name), `the guide does not name ${name}`);

@@ -2,12 +2,14 @@
 
 Role: shared. Lane: claude.
 
-The `scripts/` mirror is pinned to Imperium-Tools `0.5.1` at `f28cd97865683a2a0c4beed99ca8246bafaecb0a`, embedded under `plugins/imperium-tools/tools/`. Preserve the existing script paths for Doctrine callers; change Tools-owned files in the embedded source and update this mirror and lock together.
+The `scripts/` mirror is pinned to Imperium-Tools `0.5.1` at tag commit `62785f667a1e4ab78ea6ab6137896c13c8f43f8d`, embedded under `plugins/imperium-tools/tools/`. Preserve the existing script paths for Doctrine callers; change Tools-owned files in the embedded source and update this mirror and both locks together.
 
-- `node scripts/tools-sync.mjs` checks the mirror against `scripts/imperium-tools.lock.json` offline.
-- `node scripts/tools-sync.mjs --verify` checks every mapped file against embedded source, including file names, SHA-256 digests and tracked file modes. It does not contact another repository.
-- `node scripts/tools-sync.mjs --version <x.y.z>` remains an explicit legacy migration path. It fetches the external release and rewrites the mirror and lock; do not use it for routine synchronization or until the parity gates approve that migration.
+- `node scripts/tools-sync.mjs` checks the union of the base and extra locks offline.
+- `node scripts/tools-sync.mjs --verify` checks all 163 mapped files against embedded source, including file names, source and mapped SHA-256 digests, and tracked file modes. It does not contact another repository.
+- `node scripts/tools-sync.mjs --version <x.y.z>` remains an explicit migration path. It fetches the external release and rewrites both locks; do not use it for routine synchronization or until the parity gates approve that migration.
 
-The current `0.5.1` mirror covers [plan](../plan/README.md), usage-report, [changelog-assemble](../changelog-assemble/README.md), context, retire, fresh-base, merge-train, publish-check, code-find, docs, merge-check, hw_trace, `lib/` and `find-program.mjs`, including each entry point and its directory where one exists. The checker requires every root in the selected scope. The legacy migration path retains the narrower plan, usage-report and changelog-assemble layout for versions below `0.3.0`.
+The current `0.5.1` pin covers [plan](../plan/README.md), usage-report, [changelog-assemble](../changelog-assemble/README.md), context, retire, fresh-base, merge-train, publish-check, code-find, docs, merge-check, hw_trace, `lib/` and `find-program.mjs` across both locks.
 
-The lock records each embedded source path, Git file mode and normalized SHA-256 digest. `--verify` fails for missing or extra embedded files, changed bytes, changed modes, or a lock that names a different source commit.
+`scripts/imperium-tools.lock.json` retains the 116 paths understood by the upstream checker for external `v0.5.1`. `scripts/imperium-tools-extra.lock.json` pins the 47 added paths under code-find, docs, merge-check and hw_trace. The mirrored hw_trace README changes only its three repository-relative links to immutable GitHub links at the pinned source commit; the extra lock records both the source digest and mapped digest plus the transform ID. The plugin README remains byte-identical to the source. The legacy migration path retains the narrower plan, usage-report and changelog-assemble layout for versions below `0.3.0`.
+
+The locks share repository, version and tag commit provenance. `--verify` rejects mismatched provenance, duplicate or missing paths, unlisted embedded files, changed source bytes, changed mapped bytes, wrong modes, and unsupported README transforms.
