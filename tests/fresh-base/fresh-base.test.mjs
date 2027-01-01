@@ -1,5 +1,6 @@
 // Fresh-base worktrees against real git repositories in a temporary folder: admission cuts from the fetched remote tip,
 // falls back offline to the remote-tracking base (else the local base) and records why, and the preflight warns (never denies) on a stale base_sha.
+import '../sandbox-home.mjs';
 import '../quiet-git.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -257,15 +258,20 @@ describe('check (preflight)', () => {
 });
 
 describe('documented admission fetch', () => {
-  // The skill and the reference README document the hand-run form of admission's fetch. A plain `git fetch <remote> <base>`
-  // updates FETCH_HEAD alone in a single-branch clone, so the documented command must be the forced refspec base.mjs uses.
+  // The reference README documents the exact forced refspec. A plain `git fetch <remote> <base>` updates FETCH_HEAD alone
+  // in a single-branch clone, so the documented command must preserve the remote-tracking base that base.mjs uses.
   const FETCH = 'git -C "<repository>" fetch --quiet <remote> "+refs/heads/<base>:refs/remotes/<remote>/<base>"';
-  for (const doc of ['plugins/imperium-tools/skills/fresh-base/SKILL.md', 'plugins/imperium-tools/tools/fresh-base/README.md']) {
-    test(`${doc} documents the forced-refspec fetch`, () => {
-      const text = fs.readFileSync(new URL(`../../${doc}`, import.meta.url), 'utf8');
-      assert.ok(text.includes(FETCH), `${doc} must document: ${FETCH}`);
-    });
-  }
+  const readDoc = (doc) => fs.readFileSync(new URL(`../../${doc}`, import.meta.url), 'utf8');
+  test('the reference README documents the forced-refspec fetch', () => {
+    const text = readDoc('plugins/imperium-tools/tools/fresh-base/README.md');
+    assert.ok(text.includes(FETCH), `README must document: ${FETCH}`);
+  });
+
+  test('the skill keeps its current CLI and remote-base guidance', () => {
+    const text = readDoc('plugins/imperium-tools/skills/fresh-base/SKILL.md');
+    assert.match(text, /node "<plugin-root>\/tools\/fresh-base\.mjs" admit/);
+    assert.match(text, /`--no-fetch` skips fetching but still creates the worktree; both skipped and failed fetches choose the existing remote-tracking base first/);
+  });
 
   test('the documented fetch resolves the remote base in a single-branch clone', () => {
     git(other, 'push', '-q', 'origin', 'main:refs/heads/feature');

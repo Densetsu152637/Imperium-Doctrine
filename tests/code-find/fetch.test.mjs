@@ -1,4 +1,5 @@
 // The hosted runs' fetch of ast-grep, without a network.
+import '../sandbox-home.mjs';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -22,7 +23,7 @@ test('the fetched release is the tested one, for every hosted system', () => {
 test('a download with another checksum is refused and nothing is written', async (t) => {
   const folder = folderFor(t);
   const extract = () => assert.fail('unpacked');
-  await assert.rejects(install(folder, { system: 'linux-x64', read: async () => Buffer.from('not it'), extract }), /has SHA-256/);
+  await assert.rejects(install(folder, { system: 'linux-x64', read: async () => Buffer.from('not it'), extract }), /SHA-256 mismatch/);
   assert.deepEqual(readdirSync(folder), []);
   await assert.rejects(install(folder, { system: 'plan9-x64', read: async () => Buffer.from(''), extract }), /no ast-grep release/);
 });
@@ -30,11 +31,10 @@ test('a download with another checksum is refused and nothing is written', async
 test('a download that fails or holds no program fails', async (t) => {
   const folder = folderFor(t);
   await assert.rejects(install(folder, { system: 'linux-x64', read: async () => Promise.reject(new Error('offline')) }), /offline/);
-  const [name, digest] = ASSETS['linux-x64'];
+  const [name] = ASSETS['linux-x64'];
   const bytes = Buffer.from('archive');
-  ASSETS['linux-x64'] = [name, createHash('sha256').update(bytes).digest('hex')];
-  t.after(() => (ASSETS['linux-x64'] = [name, digest]));
-  await assert.rejects(install(folder, { system: 'linux-x64', read: async () => bytes, extract: () => {} }), /holds no ast-grep/);
-  const program = await install(folder, { system: 'linux-x64', read: async () => bytes, extract: (archive, to) => writeFileSync(join(to, 'ast-grep'), '') });
+  const assets = { ...ASSETS, 'linux-x64': [name, createHash('sha256').update(bytes).digest('hex')] };
+  await assert.rejects(install(folder, { system: 'linux-x64', assets, read: async () => bytes, extract: () => {} }), /holds no ast-grep/);
+  const program = await install(folder, { system: 'linux-x64', assets, read: async () => bytes, extract: (archive, to) => writeFileSync(join(to, 'ast-grep'), '') });
   assert.equal(program, join(folder, 'ast-grep'));
 });

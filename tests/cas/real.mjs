@@ -1,4 +1,5 @@
 // Hosted only: the real setup from the lock, real calls and their times. It downloads.
+import '../sandbox-home.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -10,7 +11,14 @@ import { mark } from '../../plugins/imperium-cas/tools/cas/node/main.mjs';
 
 const TOOLS = fileURLToPath(new URL('../../plugins/imperium-cas/tools/', import.meta.url));
 const work = mkdtempSync(join(tmpdir(), 'cas-real-'));
-const env = { ...process.env, LOCALAPPDATA: join(work, 'data'), XDG_DATA_HOME: join(work, 'data') };
+const env = {
+  ...process.env,
+  LOCALAPPDATA: join(work, 'data'),
+  XDG_DATA_HOME: join(work, 'data'),
+  UV_PYTHON_INSTALL_DIR: join(work, 'uv-python-dir'),
+  UV_CACHE_DIR: join(work, 'uv-cache'),
+  UV_PYTHON_PREFERENCE: 'only-managed',
+};
 if (process.platform === 'darwin') env.HOME = join(work, 'home');
 
 const cas = (argv, entry = join(TOOLS, 'cas.mjs'), given = env) =>

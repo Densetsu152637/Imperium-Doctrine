@@ -27,9 +27,10 @@ const unpack = (archive, folder) => {
   else execFileSync('unzip', ['-q', archive, '-d', folder]);
 };
 
-export const install = async (folder, { system = `${process.platform}-${process.arch}`, read = download, extract = unpack } = {}) => {
+export const install = async (folder, { system = `${process.platform}-${process.arch}`, read = download, extract = unpack, assets = ASSETS } = {}) => {
   if (!['linux-x64', 'win32-x64'].includes(system)) throw new Error(`hosted ast-grep is not enabled for ${system}`);
-  const [name, expected] = ASSETS[system];
+  const [name, expected] = assets[system] ?? [];
+  if (!name || !expected) throw new Error(`no ast-grep release for ${system}`);
   const bytes = await read(`https://github.com/ast-grep/ast-grep/releases/download/${VERSION}/${name}`);
   const actual = createHash('sha256').update(bytes).digest('hex');
   if (actual !== expected) throw new Error(`${name} SHA-256 mismatch`);
