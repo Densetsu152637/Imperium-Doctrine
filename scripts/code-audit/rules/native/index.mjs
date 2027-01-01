@@ -45,7 +45,7 @@ function maskSource(source, language) {
         multiQuote = '';
       } else {
         chars[i] = ' ';
-        if (c === '\\' && i + 1 < chars.length) chars[++i] = ' ';
+        if (language === 'julia' && c === '\\' && i + 1 < chars.length) chars[++i] = ' ';
       }
       continue;
     }

@@ -82,3 +82,15 @@ test('Go raw strings mask multiline decoys and preserve later finding lines', ()
   assert.equal(result.findings.length, 1);
   assert.equal(result.findings[0].line, 3);
 });
+
+test('Go raw strings do not escape closing backticks and still abstain when unterminated', () => {
+  const rule = pack.rules.find((item) => item.guide === 'go');
+  const closed = outcome(rule, { path: 'raw-backslash.go', source: 'text := `trailing\\`\n_, err := read()\n', language: 'go' });
+  assert.equal(closed.applicable, true);
+  assert.equal(closed.findings.length, 1);
+  assert.equal(closed.findings[0].line, 2);
+  const open = outcome(rule, { path: 'raw-open.go', source: 'text := `_, err := documentation()\nstill in raw text\n', language: 'go' });
+  assert.equal(open.applicable, false);
+  assert.equal(open.findings.length, 0);
+  assert.equal(open.abstentions[0].path, 'raw-open.go');
+});
