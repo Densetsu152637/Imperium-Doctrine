@@ -1,0 +1,1 @@
+Add a source-only, bounded Node.js code audit CLI with a versioned JSON report, explicit capability and uncertainty reporting, token-aware standards feedback, and verified local import graph comparison. The tool does not execute target source or calculate an aggregate score.
