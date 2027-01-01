@@ -23,11 +23,11 @@ function maskSource(source, language) {
   const chars = source.split('');
   const lineComment = language === 'r' ? '#' : language === 'matlab-octave' ? '%' : language === 'fortran' ? '!' : language === 'cobol' ? '*>' : ['go', 'crystal', 'blood'].includes(language) ? '//' : '#';
   const blockPairs = language === 'go' ? [['/*', '*/']] : language === 'julia' ? [['#=', '=#']] : language === 'matlab-octave' ? [['%{', '%}']] : [];
-  let quote = ''; let quoteMalformed = false; let blockEnd = '';
+  let quote = ''; let multiQuote = ''; let quoteMalformed = false; let blockEnd = '';
   const starts = [0];
   for (let i = 0; i < chars.length; i += 1) {
     const c = chars[i];
-    if (c === '\n') { starts.push(i + 1); if (quote) { quote = ''; quoteMalformed = true; } continue; }
+    if (c === '\n') { starts.push(i + 1); if (quote && !multiQuote) { quote = ''; quoteMalformed = true; } continue; }
     if (blockEnd) {
       if (source.startsWith(blockEnd, i)) { for (let j = 0; j < blockEnd.length; j += 1) chars[i + j] = ' '; i += blockEnd.length - 1; blockEnd = ''; } else chars[i] = ' ';
       continue;
@@ -38,13 +38,25 @@ function maskSource(source, language) {
       else if (c === quote) quote = '';
       continue;
     }
+    if (multiQuote) {
+      if (source.startsWith(multiQuote, i)) {
+        for (let j = 0; j < multiQuote.length; j += 1) chars[i + j] = ' ';
+        i += multiQuote.length - 1;
+        multiQuote = '';
+      } else {
+        chars[i] = ' ';
+        if (c === '\\' && i + 1 < chars.length) chars[++i] = ' ';
+      }
+      continue;
+    }
     const block = blockPairs.find(([begin]) => source.startsWith(begin, i));
     if (block) { for (let j = 0; j < block[0].length; j += 1) chars[i + j] = ' '; i += block[0].length - 1; blockEnd = block[1]; continue; }
     if (source.startsWith(lineComment, i)) { while (i < chars.length && chars[i] !== '\n') chars[i++] = ' '; i -= 1; continue; }
-    if (language === 'julia' && (source.startsWith('"""', i) || source.startsWith("'''", i))) { quoteMalformed = true; break; }
-    if (c === '"' || c === "'" || (['julia', 'go'].includes(language) && c === '`')) { quote = c; chars[i] = ' '; }
+    if (language === 'julia' && source.startsWith('"""', i)) { multiQuote = '"""'; for (let j = 0; j < 3; j += 1) chars[i + j] = ' '; i += 2; continue; }
+    if (language === 'go' && c === '`') { multiQuote = '`'; chars[i] = ' '; continue; }
+    if (c === '"' || c === "'" || (language === 'julia' && c === '`')) { quote = c; chars[i] = ' '; }
   }
-  return { text: chars.join(''), malformed: Boolean(blockEnd || quote || quoteMalformed), lineAt(offset) { let index = starts.length - 1; while (index > 0 && starts[index] > offset) index -= 1; return index + 1; } };
+  return { text: chars.join(''), malformed: Boolean(blockEnd || quote || multiQuote || quoteMalformed), lineAt(offset) { let index = starts.length - 1; while (index > 0 && starts[index] > offset) index -= 1; return index + 1; } };
 }
 
 function createRule(spec) {

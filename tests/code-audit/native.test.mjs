@@ -62,3 +62,23 @@ test('native rules abstain on incomplete lexical input and preserve exact findin
   assert.equal(precise.findings.length, 1);
   assert.equal(precise.findings[0].line, 3);
 });
+
+test('Julia docstrings mask decoys while preserving later finding lines', () => {
+  const rule = pack.rules.find((item) => item.guide === 'julia');
+  const valid = outcome(rule, { path: 'docstring.jl', source: '"""Documentation mentions @inbounds as text.\nIt continues on another line."""\n@inbounds values[i]\n', language: 'julia' });
+  assert.equal(valid.applicable, true);
+  assert.equal(valid.findings.length, 1);
+  assert.equal(valid.findings[0].line, 3);
+  const malformed = outcome(rule, { path: 'open-docstring.jl', source: '"""Unterminated documentation @inbounds\ncontinued text\n', language: 'julia' });
+  assert.equal(malformed.applicable, false);
+  assert.equal(malformed.findings.length, 0);
+  assert.equal(malformed.abstentions[0].path, 'open-docstring.jl');
+});
+
+test('Go raw strings mask multiline decoys and preserve later finding lines', () => {
+  const rule = pack.rules.find((item) => item.guide === 'go');
+  const result = outcome(rule, { path: 'raw-string.go', source: 'text := `_, err := documentation()\ncontinued text`\n_, err := read()\n', language: 'go' });
+  assert.equal(result.applicable, true);
+  assert.equal(result.findings.length, 1);
+  assert.equal(result.findings[0].line, 3);
+});
