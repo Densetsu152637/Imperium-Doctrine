@@ -68,6 +68,8 @@ A [swarm train](../swarm/train.md#what-a-swarm-train-suspends) suspends parts of
 
 ## Merge evidence
 
+When explicitly invoked, the [Imperium-Tools merge-check skill](../../plugins/imperium-tools/skills/merge-check/SKILL.md) documents its read-only evidence check. Use it as a compact aid on the exact head, while retaining the Doctrine merge classes, gates and evidence requirements below; its verdict does not grant merge authority.
+
 <a id="merge-evidence"></a>The setting `merge_evidence` says what an ordinary node PR into a release train needs before it merges.
 
 - `local-proof` (default): it merges without waiting for hosted CI when all four hold on the exact head being merged: its acceptance checks were written before the code; every new test, check, drill or proof was [seen failing](../coding/SKILL.md#validation-and-completion); a local run of the affected parts passed on that commit, with a receipt (`node scripts/local-proof.mjs run --out <file> --base <train> --affected "<part: why>" -- <program> <args>`, run in the pull request's repository, then `verify <file> --head <sha>` exits 0); and an independent critic who tried to break it has converged on that head. Independently check the command classification, including nested launchers. A Rust receipt requires observable whole-job compiler coverage and verification with --expect rust against the separately approved command plan supplied through --approved-plan. Use --expect non-rust for proven non-Rust work. The receipt guards against mistakes, not against a dishonest author. Nobody waits for hosted checks, but a failure already reported on that head blocks, a check that branch protection requires is still waited for, and a failure after the merge is fixed forward or reverted on the train before other work enters it. No merge train is needed. The affected parts are everything edited, everything that depends on it, and everything whose tests read a changed or added data, fixture, snapshot, schema or specification file; the author lists how that set was determined (`--affected`, kept in the receipt), and when it cannot be determined cheaply the repository's whole suite runs. Skipped or zero tests are not a pass. The receipt does not notice restored edits, `assume-unchanged` files and ignored files.
@@ -81,6 +83,8 @@ The `pr-backlog-sweep` follows the setting: root passes each repository's resolv
 
 ## Publish check
 
+When explicitly invoked, the [Imperium-Tools publish-check skill](../../plugins/imperium-tools/skills/publish-check/SKILL.md) documents the read-only pre-push check. Its `ready` result is mechanical evidence only; it does not replace this publication workflow or authorize a push.
+
 Before a push, and before `gh pr create` or `gh pr ready`, run the plugin's `scripts/publish-check-doctrine.mjs` with `--result` (usage in `scripts/README.md`). It reads only: it reports a dirty tree, a head past the reviewed head, claimed paths missing from the commit (or changed but unclaimed), a pointer that disagrees with its result file, and missing PR body fields, and `ready` is true only when all pass. Push only when `ready` is true; the push, `gh pr create`, `gh pr ready`, bind and monitor stay with root. If the script is unavailable, do the same checks by hand with `git status`, `git log origin..HEAD`, `git show --stat` and a read of the result file. For a [validation-only push](#validation-only-push), use the verified preliminary clearance SHA as `--reviewed-head` only for the revision comparison. A mechanical `ready` result leaves hosted checks and final critic review pending.
 
 ## Multi-repository changes
@@ -93,6 +97,8 @@ Applies when one change spans several repositories (for example a library and it
 - The [root session-end push](#root-session-end-push) applies to each repository; report branch, SHA and outcome per repository.
 
 ## Pull requests and merge rules
+
+When explicitly invoked, the [Imperium-Tools merge-train skill](../../plugins/imperium-tools/skills/merge-train/SKILL.md) documents the standalone train command. Use the Doctrine merge-train workflow below for Doctrine-governed publication, including its named gates and ownership requirements; the tool does not relax them.
 
 Use the shared [Issue intake](../debugging/SKILL.md#issue-intake) procedure to review existing reports and their evidence before drafting a disposition.
 
