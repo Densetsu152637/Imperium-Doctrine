@@ -56,6 +56,8 @@ codex plugin add imperium-tools@imperium-doctrine
 codex plugin add imperium-cas@imperium-doctrine
 ```
 
+These examples follow the current marketplace manifests; live installation commands were not exercised while writing this guide.
+
 Use the host’s plugin list to confirm which entries are installed and the host’s skill list to confirm discovery. A listed skill confirms discovery only; it does not demonstrate a model session or authorize a command. Review the skill’s command, inputs, expected output, preconditions, recovery steps and limits before using it. See [the dedicated Tools skills](plugins/imperium-tools/skills/) and the separate [CAS skill](plugins/imperium-cas/skills/cas/SKILL.md). Host package identity, supported entry points and permission boundaries are described in [host adapters](hosts/README.md).
 
 ### Other hosts (Codex, Antigravity, generic)
