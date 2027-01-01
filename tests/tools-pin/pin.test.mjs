@@ -73,6 +73,7 @@ test('tools-pin: offline checks pass for an unchanged copy, also with Windows li
   put(checkout, PLAN, read(checkout, PLAN).replaceAll('\r\n', '\n').replaceAll('\n', '\r\n'));
   assert.equal(checkCopy(checkout).ok, true);
   assert.equal(verifyCopy(checkout).ok, true);
+  assert.equal(main(['--verify', '--root', checkout]).code, 0);
 });
 
 test('tools-pin: a changed byte, a deleted file and an added file fail the offline check', (t) => {
