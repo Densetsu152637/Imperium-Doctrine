@@ -18,7 +18,7 @@ const execute = async (acceptance, review, extraArgs = {}) => {
     tier: 2,
     dispatch: (prompt, { label }) => {
       if (label === writerLabel) {
-        assert.match(prompt, /push your feature branch only/);
+        assert.match(prompt, /push only your assigned feature branch/);
         assert.match(prompt, /open a draft PR against/);
         return { ...writer, acceptance };
       }
