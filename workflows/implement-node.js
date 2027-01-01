@@ -233,7 +233,7 @@ const implement = async (brief, options, place, take) => {
   return { head: head || last, commits: [...new Set(commits)], missing: head || last ? unnamed(commits) : [], writers, unfinished, label: writers > 1 ? `${options.label}:h${writers - 1}` : options.label }
 }
 
-const reviewFor = (node, from, head, round, pending) => `Critic gate, round ${round}, for plan node ${node.id}: review branch ${head.branch} (head ${head.commit}) against ${from} in ${head.worktree} (read-only: do not edit or commit. Do not push any branch. Do not merge a pull request or push a merge to any remote branch. Do not manually rerun or trigger CI jobs; no builds). Judge it against the brief and acceptance checks and find defects that could change acceptance: correctness, security, tests that do not test the claim, docs alignment, paradigm. No style nitpicks; every finding needs path:line, evidence and the smallest fix. Prefix ids with R${round}-.${ASK_CLASS}
+const reviewFor = (node, from, head, round, pending) => `Critic gate, round ${round}, for plan node ${node.id}: review branch ${head.branch} (head ${head.commit}) against ${from} in ${head.worktree} (read-only: do not edit or commit. Do not push any branch. Do not merge a pull request or push a merge to any remote branch. Do not manually rerun or trigger CI jobs. No builds.) Judge it against the brief and acceptance checks and find defects that could change acceptance: correctness, security, tests that do not test the claim, docs alignment, paradigm. No style nitpicks; every finding needs path:line, evidence and the smallest fix. Prefix ids with R${round}-.${ASK_CLASS}
 Brief:
 ${node.brief || ''}
 Acceptance checks:

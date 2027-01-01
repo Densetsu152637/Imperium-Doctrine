@@ -234,7 +234,7 @@ function selectedAdditionsByHost() {
       file === 'skills/ci-and-hardware/local-rust-cache.md' || file.startsWith('scripts/swarm-train') || ['skills/swarm/train.md', 'skills/swarm/launch.md'].includes(file) || file === WEB_IMPLEMENTATION_GUIDE || file === DOCUMENT_PRODUCTION_GUIDE || file === HOST_HANDOFFS_GUIDE ||
       EVERYDAY_GUIDES.includes(file) || file === CONFLICT_RULE ||
       (host.id === 'claude-code' && CLAUDE_ONLY_CHECK_SCRIPTS.includes(file)) ||
-      (runnerPack && RUNNER_CHECK_SCRIPTS.includes(file)) ||
+      ((runnerPack || host.id === 'claude-code') && RUNNER_CHECK_SCRIPTS.includes(file)) ||
       ASSET_DESIGN_PATHS.includes(file) || file === ASSET_DESIGN_STUB || SCENE_GUIDES.includes(file) ||
       file === DURABLE_RECORDS_GUIDE || file === 'skills/coding/languages/blood.md' || PERSONALITY_PATHS.includes(file) || file === ALIAS_PATH ||
       file.startsWith('scripts/ledger/queue/') || file === QUEUE_HOOK || file === 'hooks/request-queue.md' ||
