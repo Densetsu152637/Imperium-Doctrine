@@ -44,3 +44,11 @@ test('malformed coordinator reply retries once; unavailable callback fails immed
   await assert.rejects(unavailable.plan({ event: 'plan', phase: 'Build', candidates: [candidate] }), /Coordinator plan failed/)
   assert.equal(unavailableAttempts, 1)
 })
+
+
+test('worker execution cannot change the assigned role or enter a recursive coordinator profile', async () => {
+  const coordinator = createCoordinator({ invocationId: 'run-5', workflow: 'demo', call: valid })
+  await coordinator.plan({ event: 'plan', phase: 'Build', candidates: [candidate] })
+  assert.throws(() => coordinator.claim('w1', { ...candidate, agentType: 'doctrine:orchestrator' }), /does not match/)
+})
+
