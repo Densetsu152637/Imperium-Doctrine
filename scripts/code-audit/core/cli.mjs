@@ -1,7 +1,7 @@
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { analyzeRoot } from './audit.mjs';
 import { capabilityMatrix } from './registry.mjs';
+import { isMain } from '../../hooks/lib/hook-io.mjs';
 
 export const VERSION = '1.0.0';
 
@@ -57,4 +57,4 @@ export async function main(args = process.argv.slice(2), io = process) {
   }
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) process.exitCode = await main();
+if (isMain(import.meta.url)) process.exitCode = await main();

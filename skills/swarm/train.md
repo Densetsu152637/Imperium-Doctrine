@@ -1,10 +1,10 @@
 # Swarm trains
 
-When a swarm train leaves, derive each repository's version from that repository's own released baseline and distinct completed implementation node IDs. Use the `release/train.json` schema and counting rules in [release-train prep](../operations/release.md#release-train-prep). This applies to internal nodes too; count each ID once, and keep retries, metadata-only rows, unfinished work and previously released IDs out. Experimental tag channels are separate from the three numeric version fields and never take a counter suffix. The train-wide check still needs the ordinary owner approval and release gates.
+At departure, follow the [release-train checklist](../operations/train-version.md) for each repository's baseline and distinct completed implementation IDs. Owner approval and release gates still apply.
 
 Role: root. Lane: core. Load when: a swarm builds forests of a plan or roadmap, or the owner says "zerg it", "zerg this" or "zerg the roadmap".
 
-**Swarm or zerg.** The only difference: a swarm has a bounded tier, so it can afford more remote CI. A zerg is so fast that remote CI cannot keep up, so it runs fewer remote checks. Fewer means fewer remote runs, never fewer tests: the same suites run locally at every join, and nothing is finished or published without the full local run and the final remote run.
+**Swarm or zerg.** A swarm has a bounded tier and can afford more remote CI. A zerg runs fewer remote checks because remote CI cannot keep up. The same suites run locally at every join; completion and publication need the full local run and final remote run.
 
 Every swarm that builds forests runs by the workflow [`swarm-roadmap`](../../workflows/swarm-roadmap.js): two or more forests as a train that pushes nothing, a single one as one `implement-node` run that opens its draft pull request. Where an older sentence about swarms differs, this file wins. Swarms that build no forests keep their own shape.
 
@@ -115,7 +115,6 @@ The workflow never pushes, publishes or merges to a protected branch. Root does,
 | The same implementer and critic for a forest's repairs | batch repairs, until the train's pull request is open |
 | Merge evidence and checks per forest | the join's test run on the train head |
 | CI-first: no local suites | the join's runs, under a lease |
-| Ordinary release-train version arithmetic | the derived version from completed implementation node IDs |
 
 **Never suspended:** the security review before anything leaves the machine, permissions, protected branches, publishing authority, the hardware lease, test strictness and private-data rules. Work outside the train keeps the ordinary rules at all times.
 
