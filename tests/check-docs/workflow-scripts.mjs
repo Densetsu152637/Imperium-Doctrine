@@ -2175,6 +2175,7 @@ test('release-gates: helper and actual workflow agree across variable counts, ba
     { baseTag: 'v0.13.0-experimental', nodes: [] },
     { baseTag: 'v0.13.0-experimental', nodes: [{ id: 'APP-1', commit: trainSha('b') }] },
     { baseTag: 'v0.13.8-experimental', nodes: [{ id: 'APP-2', commit: trainSha('c') }, { id: 'DCT-3', commit: trainSha('d') }] },
+    { baseTag: 'v0.25.1', nodes: [{ id: 'APP-4', commit: trainSha('e') }, { id: 'DCT-5', commit: trainSha('f') }] },
     { baseTag: 'v0.14.0-beta', nodes: Array.from({ length: 33 }, (_, i) => ({ id: `APP-${i + 1}`, commit: i.toString(16).padStart(40, '0') })) },
   ];
   for (const { baseTag, nodes } of vectors) {
@@ -2188,6 +2189,18 @@ test('release-gates: helper and actual workflow agree across variable counts, ba
     assert.equal(result.result.published, false);
     assert.equal(result.result.pushed, false);
     assert.equal(result.result.authorizes, 'root');
+  }
+});
+
+test('release-gates: stable malformed and unsafe baseline tags fail in helper and workflow', async () => {
+  const malformed = ['0.25.1', 'v00.25.1', 'v0.25.1-experimental.1', `v${'9'.repeat(32)}.25.1`];
+  for (const baseTag of malformed) {
+    const record = trainRecord([], baseTag);
+    assert.equal(deriveTrainVersion(record).ok, false, baseTag);
+    const pkg = trainPackage([], { version: '0.25.1', tag: 'v0.25.1' }, baseTag);
+    const facts = trainFacts([], baseTag, '0.25.1');
+    const result = await dryRun('release-gates', { packages: [pkg] }, { agents: 0, agent: rgReply({ 'gate3:app': facts }) });
+    assert.equal(result.result.rows[2].status, 'fail', baseTag);
   }
 });
 

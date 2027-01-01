@@ -273,7 +273,7 @@ const eval3 = (p, r, head) => {
 
 // Kept pure so the gate can validate supplied train evidence without reading a hidden manifest.
 const deriveTrainVersion = (record) => {
-  const tag = typeof record?.baseTag === 'string' ? /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-([a-z][a-z0-9-]*)$/.exec(record.baseTag) : null
+  const tag = typeof record?.baseTag === 'string' ? /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([a-z][a-z0-9-]*))?$/.exec(record.baseTag) : null
   const sha = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/
   if (record?.schemaVersion !== 1 || !Array.isArray(record.nodes)) return { ok: false, reason: 'invalid-schema' }
   if (!tag) return { ok: false, reason: 'invalid-base-tag' }
@@ -285,10 +285,11 @@ const deriveTrainVersion = (record) => {
     nodes.set(node.id, node.commit)
   }
   const [major, minor, patch] = tag.slice(1, 4).map(Number)
+  if (![major, minor, patch].every(Number.isSafeInteger)) return { ok: false, reason: 'unsafe-base-version' }
   const nextPatch = patch + nodes.size
   if (!Number.isSafeInteger(nextPatch)) return { ok: false, reason: 'patch-overflow' }
   const version = `${major}.${minor}.${nextPatch}`
-  return { ok: true, version, tag: `v${version}-${tag[4]}`,
+  return { ok: true, version, tag: `v${version}${tag[4] ? `-${tag[4]}` : ''}`,
     nodes: [...nodes].map(([id, commit]) => ({ id, commit })).sort((a, b) => a.id.localeCompare(b.id)) }
 }
 
