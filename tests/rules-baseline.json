@@ -1152,7 +1152,7 @@
     },
     {
       "file": "skills/ci-and-hardware/native-os-ci.md",
-      "text": "So only the standardised tests gate a merge into the integration branch, and every other job runs on the pull request into the release branch, normally the release train PR."
+      "text": "By default, only the standardised tests gate a merge into the integration branch, and every other job runs on the pull request into the release branch, normally the release train PR."
     },
     {
       "file": "skills/ci-and-hardware/native-os-ci.md",
@@ -3316,7 +3316,7 @@
     },
     {
       "file": "skills/git-publication/SKILL.md",
-      "text": "Auto-fix never merges, and root never turns on host auto-merge: it merges only under the default merge."
+      "text": "Auto-fix never merges, and root does not turn on host auto-merge for ordinary PRs: it merges only under the default merge."
     },
     {
       "file": "skills/git-publication/SKILL.md",
@@ -5055,19 +5055,19 @@
       "text": "Never use resumeFromRunId for a train: the order of its calls depends on time."
     },
     {
-      "file": "skills/swarm/train.md",
+      "file": "skills/swarm/train-publication.md",
       "text": "The workflow never pushes, publishes or merges to a protected branch."
     },
     {
-      "file": "skills/swarm/train.md",
+      "file": "skills/swarm/train-publication.md",
       "text": "Rerun failed jobs alone only for flakes and dead runners."
     },
     {
-      "file": "skills/swarm/train.md",
+      "file": "skills/swarm/train-publication.md",
       "text": "Remote CI at joins (swarm only)."
     },
     {
-      "file": "skills/swarm/train.md",
+      "file": "skills/swarm/train-publication.md",
       "text": "\"Then ship it\" covers push, merge and release only for the project the owner said it about, under the ordinary release gates."
     },
     {
@@ -5113,6 +5113,18 @@
     {
       "file": "skills/swarm/train.md",
       "text": "Each has three marks. critic: none, running, open findings, clean. tests: none, red, green, skipped (with who and why; never counts as green). security: not needed, open, clean."
+    },
+    {
+      "file": "skills/ci-and-hardware/native-os-ci.md",
+      "text": "The promotion must identify the same repository, non-draft PR, base, head and resulting tree throughout dispatch, CI and merge."
+    },
+    {
+      "file": "skills/ci-and-hardware/native-os-ci.md",
+      "text": "Owners must separately choose any migration; until then, existing repositories keep their current default branch, experimental history, CI placement and opt-out."
+    },
+    {
+      "file": "skills/ci-and-hardware/native-os-ci.md",
+      "text": "Do not change Doctrine or Models to this layout as part of applying this guidance."
     }
   ]
 }
