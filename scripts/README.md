@@ -2,7 +2,7 @@
 
 Plain Node (24 or later), no dependencies. Hook scripts are described in [hooks](../hooks/README.md); the git guard lets a subagent push only its own feature branch and open a draft PR (rules `leaf-push` and `leaf-pr`).
 
-A new script changes the host packages, so its affected parts include the release inventory: `node .github/release-inventory.mjs <v0.16.0 packages> <candidate packages>`, both built with `node scripts/hosts/host-build.mjs --build --out <dir>` (the reference commit is in `.github/workflows/docs.yml`), then `node --test tests/xhost/release-inventory.test.mjs`.
+A new script changes the host packages, so its affected parts include the release inventory: `node .github/release-inventory.mjs <reviewed-packages> <candidate-packages> --plugins .`. Build both host roots with `node scripts/hosts/host-build.mjs --build --out <dir>` (the reference commit is in `.github/workflows/docs.yml`), then run `node --test tests/xhost/release-inventory.test.mjs`. The `--plugins .` option separately checks the checked-in `plugins/imperium-tools` and `plugins/imperium-cas` payload paths.
 
 ## check-docs
 

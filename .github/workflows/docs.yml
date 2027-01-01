@@ -134,7 +134,7 @@ jobs:
   tools-pin:
     # The copied tools equal the tag of Imperium-Tools that scripts/imperium-tools.lock.json names. Fails closed.
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -144,6 +144,16 @@ jobs:
           node-version: 24
       - name: Compare the copy with its tag
         run: node scripts/tools-sync.mjs --verify
+      - name: Check the embedded Tools repository
+        shell: bash
+        run: |
+          if [[ -n "$RELEASE_REF" ]]; then
+            node scripts/check-tools-repo.mjs --release "${RELEASE_REF#release/}"
+          else
+            node scripts/check-tools-repo.mjs
+          fi
+      - name: Test embedded Tools repository contracts
+        run: node --test "tests/imperium-tools/**/*.test.mjs"
       # A pull request can change the checker, so the base branch's checker compares too, once it has one.
       - name: Compare again with the checker of the base branch
         if: github.event_name == 'pull_request'
@@ -156,6 +166,13 @@ jobs:
             git show FETCH_HEAD:scripts/tools-sync.mjs > "$RUNNER_TEMP/tools-sync.mjs"
             node "$RUNNER_TEMP/tools-sync.mjs" --verify --root "$GITHUB_WORKSPACE"
           fi
+  tools:
+    needs: scope
+    uses: ./.github/workflows/tools.yml
+    permissions:
+      contents: read
+    with:
+      scope: ${{ needs.scope.outputs.scope }}
   xhost:
     # DCT-XHOST: the Claude-surface snapshot and the host registry. The build and verify steps are the generated.lock sync check.
     needs: scope
@@ -225,7 +242,7 @@ jobs:
         run: node scripts/hosts/host-build.mjs --build --out dist/hosts
       - name: Compare exact host package paths
         if: runner.os == 'Linux'
-        run: node .github/release-inventory.mjs .release-inventory-reference/dist/hosts dist/hosts
+        run: node .github/release-inventory.mjs .release-inventory-reference/dist/hosts dist/hosts --plugins .
       - name: Record candidate package inventory and dry runs
         if: env.RELEASE_REF != '' && matrix.os == 'ubuntu-latest'
         shell: bash
@@ -288,7 +305,7 @@ jobs:
         run: node .github/ratio-parity.mjs --verify "$RUNNER_TEMP/ratio-bin/ratio"
   gate:
     # The one check that says the run is complete: it fails when a job that should have run did not succeed.
-    needs: [scope, docs, hardware-trace, tools-pin, xhost, ratio]
+    needs: [scope, docs, hardware-trace, tools-pin, tools, xhost, ratio]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
