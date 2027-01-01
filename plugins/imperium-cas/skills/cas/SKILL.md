@@ -39,7 +39,7 @@ Then pass that file to `run`:
 node "<plugin-root>/tools/cas.mjs" run --file "<full-path-to-request.json>"
 ```
 
-Use `functions` to inspect function names and supported inputs. If the command or hook refuses a line and prints a corrected one, send exactly that line. Do not rewrite the request to evade a refusal.
+Run `node "<plugin-root>/tools/cas.mjs" functions` to inspect function names and supported inputs. If the command or hook refuses a line and prints a corrected one, send exactly that line. Do not rewrite the request to evade a refusal.
 
 If output says `read: ... (changed: ...)`, compare the changed formula with the intended formula before using the result. Report exact results separately from approximations: decimals from `evaluate` are approximate, and `unknown` from `equal` is inconclusive. Explain a failed calculation without guessing or working around the failure. On Windows, the lock does not block reading files or sending data; give it only formulas.
 
