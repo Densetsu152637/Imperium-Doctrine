@@ -43,11 +43,11 @@ const EXTRA_FILE_COUNT = 47;
 const EXTRA_ENTRY = 'hw-trace-readme-links/1';
 const EXTRA_TRANSFORM_PATH = `${DESTINATION}/hw_trace/README.md`;
 const UPSTREAM_COMMIT_URL = `https://github.com/${REPOSITORY}`;
-const EXTRA_REPLACEMENTS = Object.freeze([
-  Object.freeze(['../../../../.github/workflows/ci.yml', `${UPSTREAM_COMMIT_URL}/blob/${EMBEDDED_COMMIT}/.github/workflows/ci.yml`]),
-  Object.freeze(['../../../../tests/hw_trace', `${UPSTREAM_COMMIT_URL}/tree/${EMBEDDED_COMMIT}/tests/hw_trace`]),
-  Object.freeze(['../../../../docs/journeys/hardware-trace/compare.md', `${UPSTREAM_COMMIT_URL}/blob/${EMBEDDED_COMMIT}/docs/journeys/hardware-trace/compare.md`]),
-]);
+const replacementsForCommit = (commit) => [
+  ['../../../../.github/workflows/ci.yml', `${UPSTREAM_COMMIT_URL}/blob/${commit}/.github/workflows/ci.yml`],
+  ['../../../../tests/hw_trace', `${UPSTREAM_COMMIT_URL}/tree/${commit}/tests/hw_trace`],
+  ['../../../../docs/journeys/hardware-trace/compare.md', `${UPSTREAM_COMMIT_URL}/blob/${commit}/docs/journeys/hardware-trace/compare.md`],
+];
 const FIX = 'Update the mirror from the verified embedded source and lock together.';
 const VERSION = /^\d+\.\d+\.\d+$/;
 const COMMIT = /^[0-9a-f]{40}$/;
@@ -164,11 +164,12 @@ const filesUnder = (root, directory) => {
     : [`${directory}/`];
 };
 
-const transformedBytes = (path, bytes, transform) => {
+const transformedBytes = (path, bytes, transform, commit) => {
   if (transform === undefined) return bytes;
   if (path !== EXTRA_TRANSFORM_PATH || transform !== EXTRA_ENTRY) throw new Error(`unsupported transform for ${path}`);
+  if (!COMMIT.test(commit ?? '')) throw new Error(`missing locked source commit for ${path}`);
   let text = bytes.toString('utf8');
-  for (const [source, destination] of EXTRA_REPLACEMENTS) {
+  for (const [source, destination] of replacementsForCommit(commit)) {
     if (text.split(source).length !== 2) throw new Error(`expected one ${source} link in ${path}`);
     text = text.replace(source, destination);
   }
@@ -249,13 +250,13 @@ const withRelease = (version, scope, remote, use) => {
   }
 };
 
-const lockEntries = (files, extra = false) => Object.fromEntries(files.map(({ path, source, bytes, mode = '100644' }) => {
+const lockEntries = (files, extra = false, commit) => Object.fromEntries(files.map(({ path, source, bytes, mode = '100644' }) => {
   const entry = { source, mode, sha256: hashOf(bytes) };
   if (extra) {
     entry.sourceSha256 = entry.sha256;
     if (path === EXTRA_TRANSFORM_PATH) {
       entry.transform = EXTRA_ENTRY;
-      entry.sha256 = hashOf(transformedBytes(path, bytes, EXTRA_ENTRY));
+      entry.sha256 = hashOf(transformedBytes(path, bytes, EXTRA_ENTRY, commit));
     }
   }
   return [path, entry];
@@ -288,7 +289,7 @@ export const verifyCopy = (root) => {
     const mode = read.value.executable ? '100755' : '100644';
     if (mode !== entry.mode) return [`${source}: mode differs from the lock`];
     if (hashOf(read.value.bytes) !== (entry.sourceSha256 ?? entry.sha256)) return [`${source}: differs from its source digest`];
-    const transformed = attempt(path, () => transformedBytes(path, read.value.bytes, entry.transform));
+    const transformed = attempt(path, () => transformedBytes(path, read.value.bytes, entry.transform, lock.commit));
     if (!transformed.ok) return transformed.error;
     return hashOf(transformed.value) === entry.sha256 ? [] : [`${path}: differs from its mapped digest`];
   });
@@ -312,7 +313,7 @@ export const updateCopy = (root, version, { remote = REMOTE } = {}) => {
     const lock = { schema: SCHEMA, repository: REPOSITORY, version, commit, files: lockEntries(baseFiles) };
     const extraLock = {
       schema: EXTRA_SCHEMA, baseLock: LOCK, repository: REPOSITORY, version, commit,
-      files: lockEntries(extraFiles, true),
+      files: lockEntries(extraFiles, true, commit),
     };
     [...baseScope.directories, ...EXTRA_COPY.directories]
       .forEach((name) => rmSync(join(root, DESTINATION, name), { recursive: true, force: true }));
@@ -320,7 +321,7 @@ export const updateCopy = (root, version, { remote = REMOTE } = {}) => {
     files.forEach(({ path, bytes }) => {
       mkdirSync(dirname(join(root, path)), { recursive: true });
       const extra = isExtraCopiedPath(path);
-      writeFileSync(join(root, path), extra ? transformedBytes(path, bytes, path === EXTRA_TRANSFORM_PATH ? EXTRA_ENTRY : undefined) : bytes);
+      writeFileSync(join(root, path), extra ? transformedBytes(path, bytes, path === EXTRA_TRANSFORM_PATH ? EXTRA_ENTRY : undefined, commit) : bytes);
     });
     writeFileSync(join(root, LOCK), `${JSON.stringify(lock, null, 2)}\n`);
     writeFileSync(join(root, EXTRA_LOCK), `${JSON.stringify(extraLock, null, 2)}\n`);

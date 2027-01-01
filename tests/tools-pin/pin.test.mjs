@@ -197,10 +197,28 @@ test('tools-pin: the explicit migration update writes a release and removes what
   const { checkout, options } = fixture(t);
   put(checkout, 'scripts/plan/stale.mjs', '');
   put(checkout, PLAN, 'edited\n');
-  assert.equal(updateCopy(checkout, lock.version, options).ok, true);
+  const updated = updateCopy(checkout, lock.version, options);
+  assert.equal(updated.ok, true);
+  assert.equal(Object.keys(updated.value.extraLock.files).length, 47);
   assert.equal(checkCopy(checkout).ok, true);
   assert.equal(updateCopy(checkout, 'latest', options).ok, false);
   assert.equal(main(['--verify', '--version']).code, 2);
+});
+
+test('tools-pin: post-0.5.1 updates pin README permalinks to the fetched tag commit', (t) => {
+  const { checkout, source, options } = fixture(t);
+  git(source, 'tag', 'v0.6.0');
+  const updated = updateCopy(checkout, '0.6.0', options);
+  assert.equal(updated.ok, true, updated.error?.join('\n'));
+  const commit = updated.value.commit;
+  const extra = JSON.parse(read(checkout, EXTRA_LOCK));
+  assert.equal(extra.commit, commit);
+  const readme = read(checkout, 'scripts/hw_trace/README.md');
+  assert.ok(readme.includes(`/blob/${commit}/.github/workflows/ci.yml`));
+  assert.ok(readme.includes(`/tree/${commit}/tests/hw_trace`));
+  assert.ok(readme.includes(`/blob/${commit}/docs/journeys/hardware-trace/compare.md`));
+  assert.doesNotMatch(readme, /\/62785f667a1e4ab78ea6ab6137896c13c8f43f8d\//);
+  assert.equal(checkCopy(checkout).ok, true);
 });
 
 test('tools-pin: an empty folder in a copied path fails, as an absent submodule would leave one', (t) => {
@@ -220,7 +238,7 @@ const RELEASE_ROOT = 'plugins/imperium-tools/tools';
 const HISTORICAL_FILES = [
   'plan.mjs', 'usage-report.mjs', 'changelog-assemble.mjs', 'plan/graph.mjs', 'changelog-assemble/cli.mjs',
 ];
-const ADDED_FILES = [
+const BASE_EXPANSION_FILES = [
   'context.mjs', 'context/capture.mjs', 'retire.mjs', 'retire/retire.mjs', 'fresh-base.mjs', 'fresh-base/cli.mjs',
   'merge-train.mjs', 'merge-train/cli.mjs', 'publish-check.mjs', 'publish-check/cli.mjs',
   'find-program.mjs', 'lib/helpers.mjs', 'lib/other.mjs',
@@ -233,7 +251,7 @@ const taggedFixture = (t, versions, paths) => {
 };
 
 test('tools-pin: a historical release neither copies nor accepts locked entries from the expanded scope', (t) => {
-  const { checkout, options } = taggedFixture(t, ['0.2.0'], [...HISTORICAL_FILES, ...ADDED_FILES]);
+  const { checkout, options } = taggedFixture(t, ['0.2.0'], [...HISTORICAL_FILES, ...BASE_EXPANSION_FILES]);
   const oldPath = 'scripts/retire/custom.mjs';
   put(checkout, oldPath, 'local script\n');
   const updated = updateCopy(checkout, '0.2.0', options);
@@ -252,12 +270,13 @@ test('tools-pin: a historical release neither copies nor accepts locked entries 
 });
 
 test('tools-pin: expanded releases copy all required roots and reject extra files within those directories', (t) => {
-  const paths = [...HISTORICAL_FILES, ...ADDED_FILES];
-  const { checkout, options } = taggedFixture(t, ['0.3.0', '0.10.0', '1.0.0'], [...paths, 'unrelated/other.mjs']);
+  const paths = [...HISTORICAL_FILES, ...BASE_EXPANSION_FILES];
+  const { checkout, options } = taggedFixture(t, ['0.3.0', '0.4.0', '0.5.0'], [...paths, 'unrelated/other.mjs']);
   const stale = 'scripts/lib/stale.mjs';
   put(checkout, stale, '// stale\n');
   const updated = updateCopy(checkout, '0.3.0', options);
   assert.equal(updated.ok, true, updated.error?.join('\n'));
+  assert.equal(Object.keys(updated.value.extraLock.files).length, 0);
   assert.deepEqual(Object.keys(updated.value.files).sort(), paths.map((path) => `scripts/${path}`).sort());
   assert.equal(checkCopy(checkout).ok, true);
   assert.throws(() => read(checkout, stale), { code: 'ENOENT' });
@@ -273,7 +292,7 @@ test('tools-pin: expanded releases copy all required roots and reject extra file
 
 test('tools-pin: an expanded lock cannot drop roots, widen the scope, or mix release layouts', (t) => {
   const { checkout, options, source } = taggedFixture(t, ['0.2.0'], HISTORICAL_FILES);
-  ADDED_FILES.forEach((path) => put(source, `${RELEASE_ROOT}/${path}`, `// ${path}\n`));
+  BASE_EXPANSION_FILES.forEach((path) => put(source, `${RELEASE_ROOT}/${path}`, `// ${path}\n`));
   commitRelease(source, ['0.3.0']);
   const updated = updateCopy(checkout, '0.3.0', options);
   assert.equal(updated.ok, true, updated.error?.join('\n'));
@@ -295,7 +314,7 @@ test('tools-pin: an expanded lock cannot drop roots, widen the scope, or mix rel
   editLock(checkout, (value) => { value.version = '0.2.0'; });
   editExtraLock(checkout, (value) => { value.version = '0.2.0'; });
   assert.match(errorsOf(checkCopy(checkout)), /scripts\/find-program\.mjs is not a copied path/);
-  editLock(checkout, (value) => { ADDED_FILES.forEach((path) => delete value.files[`scripts/${path}`]); });
+  editLock(checkout, (value) => { BASE_EXPANSION_FILES.forEach((path) => delete value.files[`scripts/${path}`]); });
   assert.equal(checkCopy(checkout).ok, true);
   assert.equal(verifyCopy(checkout).ok, false);
 });
@@ -311,7 +330,7 @@ test('tools-pin: the tag check catches an omitted file even when its directory s
 
 test('tools-pin: an incomplete expanded tag leaves the checkout and lock untouched', (t) => {
   const missing = ['find-program.mjs', 'context/capture.mjs'];
-  const paths = [...HISTORICAL_FILES, ...ADDED_FILES].filter((path) => !missing.includes(path));
+  const paths = [...HISTORICAL_FILES, ...BASE_EXPANSION_FILES].filter((path) => !missing.includes(path));
   const { checkout, options } = taggedFixture(t, ['0.3.0'], paths);
   put(checkout, LOCK, read(root, LOCK));
   put(checkout, 'scripts/context/stale.mjs', '// local file\n');
