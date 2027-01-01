@@ -2,7 +2,7 @@
 
 Role: root. Lane: core. Load when: choosing the profile for an assignment.
 
-Profiles describe execution focus, not delegation authority. Every leaf assignment names exactly one profile from these tables; if none fits exactly, name the closest and report the recurring gap as a candidate profile. Each profile is a plugin agent (`agents/<profile>.md`): dispatch it as `doctrine:<profile>` (for example `doctrine:implementer`), whose body is the profile and whose domain skill is preloaded; where that agent type is unavailable, dispatch `general-purpose` and the leaf reads just its agent file `agents/<profile>.md` in the plugin root folder (a plugin-root variable in its links means that folder). Every subagent is a leaf and loads the [leaf entrance](../workflows/AGENTS.leaf.md); a profile suits a narrow or wide goal alike. Root may use these profiles for direct execution.
+Profiles describe execution focus and do not grant permission beyond the assigned role. Every worker or leaf assignment names exactly one worker profile from these tables; if none fits exactly, name the closest and report the recurring gap as a candidate profile. Each worker profile is a plugin agent (`agents/<profile>.md`): dispatch it as `doctrine:<profile>` (for example `doctrine:implementer`), whose body is the profile and whose domain skill is preloaded; where that agent type is unavailable, dispatch `general-purpose` and the worker reads just its agent file `agents/<profile>.md` in the plugin root folder (a plugin-root variable in its links means that folder). Every worker subagent is a leaf and loads the [leaf entrance](../workflows/AGENTS.leaf.md); a profile suits a narrow or wide goal alike. Root may use these profiles for direct execution. A bounded coordinator assignment names the separate `doctrine:orchestrator` profile and follows its workflow.
 
 | Assignment | Profile | Expected result |
 | ---------- | ------- | --------------- |
@@ -14,6 +14,14 @@ Profiles describe execution focus, not delegation authority. Every leaf assignme
 | Challenge correctness and consequential assumptions | [Critic](../agents/critic.md) | Substantiated findings and resolving checks |
 
 Combine the generic profiles with the [applicable domain workflows](../workflows/AGENTS.leaf.md#leaf-index); root supplies owners in the instruction manifest. A domain workflow creates no new role and grants no permission to change the artifact.
+
+## Orchestrator profile
+
+| Assignment | Profile | Workflow | Expected result |
+| ---------- | ------- | -------- | --------------- |
+| Coordinate a root-authorized worker batch and reconcile its returns | [Orchestrator](../agents/orchestrator.md) | [orchestrator workflow](../workflows/AGENTS.orchestrator.md) | Fixed batch record, verified per-task returns and an open-gap report to root |
+
+The orchestrator is a first-class coordinator identity, separate from the existing worker profiles. It coordinates only root-authorized workers and tasks. Root retains owner authorization, external actions, acceptance, integration and publication. A host without a custom coordinator role uses the root-designated driver and handoffs under the same workflow; this does not grant extra authority.
 
 ## Domain profiles
 
