@@ -57,6 +57,52 @@ const ECON = { model: TIERS.economy, effort: 'low' }
 const SPEC = { model: TIERS.specialist, effort: 'medium' }
 const FRONT = { model: TIERS.frontier, effort: 'high' }
 
+const COORDINATION = {
+  type: 'object',
+  properties: {
+    decision: { type: 'string', enum: ['assign', 'complete', 'block'] },
+    assignments: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, order: { type: 'integer' } }, required: ['id', 'order'] } },
+    summary: { type: 'string' },
+  },
+  required: ['decision', 'assignments', 'summary'],
+}
+let coordinatorStarted = false
+let planning = Promise.resolve()
+async function coordinatedWave(tasks) {
+  if (!tasks.length) return []
+  const pending = new Map(tasks.map((task) => [task.id, task]))
+  const values = new Map()
+  while (pending.size) {
+    const candidates = [...pending.values()].map(({ id, prompt, options }) => ({ id, label: options.label, role: options.agentType, phase: options.phase, brief: prompt, agentType: options.agentType, isolation: options.isolation }))
+    const plan = planning.then(async () => {
+      const response = await agent(
+        `Coordinate the ${meta.name} workflow for this invocation. Problem: ${a.problem || ''}. Context: ${a.context || ''}. Assign only declared available work, in a useful order. Do not invent work, widen permissions, start nested swarms, or authorize edits, commits, pushes, merges or CI. Report a blocker when work cannot proceed. Candidates:\n${JSON.stringify(candidates)}`,
+        { label: coordinatorStarted ? 'orchestrator:continue' : 'orchestrator:plan', phase: 'Coordinate', schema: COORDINATION, model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:orchestrator', coordination: { event: coordinatorStarted ? 'continue' : 'plan', candidates } }
+      )
+      coordinatorStarted = true
+      if (!response || !['assign', 'complete', 'block'].includes(response.decision) || !Array.isArray(response.assignments)) throw new Error('Coordinator returned a malformed plan')
+      if (response.decision === 'block') throw new Error(`Coordinator blocked ${meta.name}: ${response.summary}`)
+      if (response.decision !== 'assign' || !response.assignments.length) throw new Error(`Coordinator did not assign available ${meta.name} work`)
+      const ids = new Set(candidates.map((candidate) => candidate.id))
+      const assigned = [...response.assignments].sort((a, b) => a.order - b.order)
+      if (assigned.some((item, index) => !ids.has(item.id) || item.order !== index) || new Set(assigned.map((item) => item.id)).size !== assigned.length) throw new Error('Coordinator returned invalid assignments')
+      return assigned.map((item) => pending.get(item.id))
+    })
+    planning = plan.then(() => undefined, () => undefined)
+    const assigned = await plan
+    const results = await parallel(assigned.map((task) => () => agent(task.prompt, { ...task.options, coordination: { event: 'work', id: task.id } })))
+    assigned.forEach((task, index) => { values.set(task.id, results[index]); pending.delete(task.id) })
+  }
+  return tasks.map((task) => values.get(task.id))
+}
+async function closeCoordination() {
+  const response = await planning.then(() => agent(
+    `Review the ${meta.name} outcomes and close this invocation. Report any blocker; otherwise mark complete. No new work is available.`,
+    { label: 'orchestrator:continue', phase: 'Coordinate', schema: COORDINATION, model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:orchestrator', coordination: { event: 'continue', candidates: [] } }
+  ))
+  if (!response || response.decision !== 'complete' || response.assignments.length) throw new Error('Coordinator did not complete the workflow cleanly')
+}
+
 const a = typeof args === 'string' ? { problem: args } : (args || {})
 const TIER = a.tier || 2
 const DEFAULT_LENSES = [
@@ -93,20 +139,20 @@ const JUDGED = {
 log(`innovate (tier ${TIER}): ${lenses.length} lenses -> ${lenses.length} innovators + 1 judge: ${lenses.map((l) => l.name).join(', ')}`)
 phase('Ideate')
 const others = (l) => lenses.filter((x) => x !== l).map((x) => x.name).join(', ')
-const raw = await parallel(lenses.map((l) => () => agent(
-  PROMPTS.ideate({ name: l.name, lean: l.lean, problem: a.problem || '', context: ctx, count: PER, others: others(l) }),
-  { label: `ideate:${l.name}`, phase: 'Ideate', schema: replySchema(IDEAS, 'Ideas'), model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:innovator' }
-)))
+const ideaTasks = lenses.map((l) => {
+  const options = { label: `ideate:${l.name}`, phase: 'Ideate', schema: replySchema(IDEAS, 'Ideas'), model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:innovator' }
+  return { id: options.label, prompt: PROMPTS.ideate({ name: l.name, lean: l.lean, problem: a.problem || '', context: ctx, count: PER, others: others(l) }), options }
+})
+const raw = await coordinatedWave(ideaTasks)
 const failedLenses = lenses.filter((l, i) => !raw[i]).map((l) => l.name)
 if (failedLenses.length) log(`Lenses with no ideas (agent failed): ${failedLenses.join(', ')}`)
 const pool = raw.flatMap((r, i) => (r?.ideas || []).map((x, j) => ({ id: `L${i + 1}-${j + 1}`, lens: lenses[i].name, ...(strictReplies ? { title: x.title, idea: x.idea, test: x.experiment } : x) })))
 
 phase('Judge')
-const judged = pool.length ? await agent(
-  PROMPTS.judge({ problem: a.problem || '', context: ctx, ideas: JSON.stringify(pool, null, 1) }),
-  { label: 'judge', phase: 'Judge', schema: replySchema(JUDGED, 'Judgment'), model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:critic' }
-) : null
+const judgeOptions = { label: 'judge', phase: 'Judge', schema: replySchema(JUDGED, 'Judgment'), model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:critic' }
+const judged = pool.length ? (await coordinatedWave([{ id: judgeOptions.label, prompt: PROMPTS.judge({ problem: a.problem || '', context: ctx, ideas: JSON.stringify(pool, null, 1) }), options: judgeOptions }]))[0] : null
 
+await closeCoordination()
 return {
   problem: a.problem || '',
   lenses: lenses.map((l) => l.name),
