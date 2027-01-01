@@ -1,19 +1,19 @@
 ---
 name: publish-check
-description: Check before a push.
+description: Check a reviewed branch, claimed paths, and optional PR body before publication.
 disable-model-invocation: true
 ---
 
 # Publish check
 
-A read-only check of the checked-out branch before publication. It checks that the tree is clean, the head equals the reviewed commit, the changed paths equal the claims, and the PR body passes any requested checks. Needs Node 24 and Git.
+Use the standalone checker when you need a read-only pre-publication check without Doctrine's result-file binding. It needs Node 24 and Git and never pushes, creates a PR, or marks one ready.
 
+Run `node "<plugin-root>/tools/publish-check.mjs" ...`. `<plugin-root>` is the installed `imperium-tools` plugin directory. Claude may supply `CLAUDE_PLUGIN_ROOT`; otherwise resolve the plugin root as the directory two levels above this skill's `SKILL.md`. Do not assume the current directory is the plugin root.
+
+```text
+node "<plugin-root>/tools/publish-check.mjs" --repo <checkout> --branch <branch> --reviewed-head <sha> --claimed-path <file> --remote origin --base main
 ```
-node "${CLAUDE_PLUGIN_ROOT}/tools/publish-check.mjs" --repo <path> --branch <name> --reviewed-head <sha> --claimed-path <file> [--remote <name>] [--base <branch>] [--pr-body <file>] [--attribution <regex>]
-```
 
-For a first push with a release or integration branch as the planned PR target, use `--base <branch>` with the destination remote, for example `--remote origin --base release/0.19.0`. Verify the planned target and refresh the remote's tracking refs through your authorized workflow if their freshness is uncertain. Inspect `comparisonRef` and `comparisonCommit`. If the destination topic already has a tracking ref, omit `--base` for the update check.
+The report compares the clean tree and exact reviewed head, claimed paths, optional PR body, and planned push ref. Exit 0 means the supplied checks are ready; exit 1 means a check failed; exit 2 means usage or Git error. Inspect `unchecked`, `comparisonRef`, and `comparisonCommit`: omitted checks are outside the ready verdict. For a first push, `--base` must name the intended PR target and have a fresh, verified tracking ref; if the tracking topic already exists, omit `--base` for the update check. Keep the reviewed head, claimed paths, remote, and target aligned with the later publication.
 
-Use `--pr-body` and an attribution pattern matching the tool you actually used if attribution needs checking. Exit 0 is ready, exit 1 is a failed check, and exit 2 is a usage or Git error. A field in `unchecked` is outside the ready verdict.
-
-Where the host does not set `CLAUDE_PLUGIN_ROOT`, find the checker in `tools/` two folders above this skill's folder. See `tools/publish-check/README.md` for details.
+Doctrine's `scripts/publish-check-doctrine.mjs` is a separate wrapper for Doctrine publication. It adds `--result` binding and verifies the result pointer against that file; use that wrapper when the Doctrine publication workflow requires it. Do not substitute this standalone checker for the wrapper's result binding. A ready result is only a mechanical check, not authority to publish or proof that hosted checks or review passed. See [`tools/publish-check/README.md`](../../tools/publish-check/README.md) and Doctrine's [publication check instructions](../../../../skills/git-publication/SKILL.md).
