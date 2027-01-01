@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { run } from '../../.github/release-inventory.mjs';
+import { NAMESPACED_PLUGIN_FILES, run } from '../../.github/release-inventory.mjs';
 import { runnerFiles } from '../../scripts/hosts/adapters/runner.mjs';
 import { skillStubs } from '../../scripts/hosts/adapters/skill-stubs.mjs';
 import { selectFiles } from '../../scripts/hosts/lib/pack.mjs';
@@ -25,6 +25,35 @@ const DOCUMENT_PRODUCTION_GUIDE = 'skills/coding/document-production.md';
 const HOST_HANDOFFS_GUIDE = 'skills/coding/host-handoffs.md';
 const EVERYDAY_GUIDES = ['skills/everyday-tasks/files.md', 'skills/everyday-tasks/practice.md'];
 const CONFLICT_RULE = 'scripts/check-docs/conflicts.mjs';
+const CLAUDE_ONLY_CHECK_SCRIPTS = ['scripts/check-blood-examples.mjs'];
+const RUNNER_CHECK_SCRIPTS = ['scripts/check-docs/workflow-effects.mjs'];
+const ORCHESTRATOR_PROFILE_PATHS = ['agents/orchestrator.md', 'workflows/AGENTS.orchestrator.md'];
+const RUNNER_PACKAGE_PATHS = ['scripts/workflows/orchestrator.mjs'];
+const CODE_AUDIT_PATHS = [
+  'scripts/code-audit.mjs',
+  'scripts/code-audit/README.md',
+  'scripts/code-audit/core/audit.mjs',
+  'scripts/code-audit/core/cli.mjs',
+  'scripts/code-audit/core/evidence.mjs',
+  'scripts/code-audit/core/files.mjs',
+  'scripts/code-audit/core/graph.mjs',
+  'scripts/code-audit/core/guide-coverage.mjs',
+  'scripts/code-audit/core/lexer.mjs',
+  'scripts/code-audit/core/registry.mjs',
+  'scripts/code-audit/core/packs/standards.mjs',
+  'scripts/code-audit/rules/build/index.mjs',
+  'scripts/code-audit/rules/dynamic/index.mjs',
+  'scripts/code-audit/rules/functional/index.mjs',
+  'scripts/code-audit/rules/managed/index.mjs',
+  'scripts/code-audit/rules/native/index.mjs',
+  'scripts/code-audit/rules/systems/index.mjs',
+  'scripts/code-audit/rules/web/index.mjs',
+  'scripts/code-audit/structure/index.mjs',
+];
+const CODE_AUDIT_SKILL = 'skills/code-audit/SKILL.md';
+const CODE_AUDIT_SKILL_STUB = '.agents/skills/code-audit/SKILL.md';
+const CLAUDE_TRAIN_VERSION_PATHS = ['scripts/train-version.mjs'];
+const TRAIN_VERSION_GUIDE = 'skills/operations/train-version.md';
 const ASSET_DESIGN_ENTRY = 'skills/asset-design/SKILL.md';
 const ASSET_DESIGN_PATHS = [
   ASSET_DESIGN_ENTRY,
@@ -74,6 +103,25 @@ function inventories(t, { rename = false, additions = {} } = {}) {
   return [reviewed, candidate];
 }
 
+function pluginInventory(t, { omit = [], renamed = [] } = {}) {
+  const root = mkdtempSync(join(tmpdir(), 'doctrine-plugin-inventory-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const omitted = new Set(omit);
+  const renames = new Map(renamed);
+  for (const file of NAMESPACED_PLUGIN_FILES) {
+    if (omitted.has(file) || renames.has(file)) continue;
+    const target = join(root, file);
+    mkdirSync(join(target, '..'), { recursive: true });
+    writeFileSync(target, 'fixture');
+  }
+  for (const [, replacement] of renames) {
+    const target = join(root, replacement);
+    mkdirSync(join(target, '..'), { recursive: true });
+    writeFileSync(target, 'fixture');
+  }
+  return root;
+}
+
 test('accepts the same locked paths with different content hashes across all hosts', (t) => {
   assert.equal(run(inventories(t), {}).code, 0);
 });
@@ -82,6 +130,25 @@ test('rejects a same-count file replacement and reports both paths', (t) => {
   const result = run(inventories(t, { rename: true }), {});
   assert.equal(result.code, 1);
   assert.equal(result.out, `error: codex: missing ${ORIGINAL}\nerror: codex: unexpected ${REPLACEMENT}\n`);
+});
+
+test('checks namespaced Tools and CAS payloads independently from host locks', (t) => {
+  const result = run([...inventories(t), '--plugins', pluginInventory(t)], {});
+  assert.equal(result.code, 0, result.out);
+  assert.match(result.out, /namespaced plugins/);
+});
+
+test('namespaced plugin inventory rejects missing and renamed entries', (t) => {
+  const missing = 'plugins/imperium-cas/tools/cas.mjs';
+  const renamed = 'plugins/imperium-tools/tools/plan.mjs';
+  const replacement = 'plugins/imperium-tools/tools/plan-renamed.mjs';
+  const result = run([...inventories(t), '--plugins', pluginInventory(t, {
+    omit: [missing],
+    renamed: [[renamed, replacement]],
+  })], {});
+  assert.equal(result.code, 1);
+  assert.equal(result.out,
+    `error: namespaced plugin: missing ${missing}\nerror: namespaced plugin: missing ${renamed}\nerror: namespaced plugin: unexpected ${replacement}\n`);
 });
 
 test('accepts only the reviewed host adjustment and detects stale adjustments', (t) => {
@@ -209,8 +276,9 @@ const isPushWatch = (file) => file === 'scripts/push-watch.mjs' || file.startsWi
 function selectedAdditionsByHost() {
   const root = fileURLToPath(new URL('../../', import.meta.url));
   return Object.fromEntries(loadRegistry(root).hosts.map((host) => {
+    const runnerPack = host.id === 'codex' || host.id === 'antigravity';
     const selected = selectFiles(host, root).files;
-    const skillContents = new Map(selected.filter((file) => file === ASSET_DESIGN_ENTRY)
+    const skillContents = new Map(selected.filter((file) => [ASSET_DESIGN_ENTRY, CODE_AUDIT_SKILL].includes(file))
       .map((file) => [file, readFileSync(join(root, file))]));
     const generated = [...runnerFiles(host, root), ...skillStubs(host, skillContents)].map(([path]) => path);
     const files = [...new Set([...selected, ...generated])];
@@ -220,9 +288,12 @@ function selectedAdditionsByHost() {
       file === 'scripts/pursue-checkin.mjs' || file === 'scripts/pursue-ledger.mjs' ||
       file === 'skills/pursue/check-in.md' || file === 'skills/pursue/pool-keeper.md' ||
       file === 'skills/pursue/ci-backlog.md' || file === 'scripts/pursue/ledger-seed.mjs' ||
-      file.startsWith('scripts/pursue/check-in/') || file === 'workflows/security-assess.js' ||
+      file.startsWith('scripts/pursue/check-in/') || file === 'workflows/security-assess.js' || ORCHESTRATOR_PROFILE_PATHS.includes(file) || (runnerPack && RUNNER_PACKAGE_PATHS.includes(file)) ||
       file.startsWith('orchestrations/security-assess/') || (file === 'scripts/pursue/ledger.mjs' && host.id !== 'claude-code') ||
       file.startsWith('scripts/plan/view/') || file === 'scripts/plan/reach.mjs' || file === 'scripts/plan/repos.mjs' ||
+      (host.id === 'claude-code' && CODE_AUDIT_PATHS.includes(file)) || file === CODE_AUDIT_SKILL ||
+      (host.id !== 'claude-code' && file === CODE_AUDIT_SKILL_STUB) ||
+      (host.id === 'claude-code' && CLAUDE_TRAIN_VERSION_PATHS.includes(file)) || file === TRAIN_VERSION_GUIDE ||
       POLICY_PATHS.includes(file) || PURSUE_TIMEOUT_PATHS.includes(file) || TOOLS_COPY_PATHS.includes(file) || file === 'scripts/tools-sync/README.md' || file === 'scripts/merge-train/README.md' ||
       (file === CONNECTOR_GUIDE && host.id !== 'claude-code') ||
       file === 'guides/plan-claim.md' || file === 'scripts/hooks/plan-guard.mjs' || file === 'scripts/hooks/model-reason.mjs' || file === 'hooks/model-reason.md' ||
@@ -230,8 +301,10 @@ function selectedAdditionsByHost() {
       file === 'scripts/local-rust-cache.mjs' || file === 'scripts/local-rust-cache-config.mjs' ||
       file === 'skills/ci-and-hardware/local-rust-cache.md' || file.startsWith('scripts/swarm-train') || ['skills/swarm/train.md', 'skills/swarm/launch.md'].includes(file) || file === WEB_IMPLEMENTATION_GUIDE || file === DOCUMENT_PRODUCTION_GUIDE || file === HOST_HANDOFFS_GUIDE ||
       EVERYDAY_GUIDES.includes(file) || file === CONFLICT_RULE ||
+      (host.id === 'claude-code' && CLAUDE_ONLY_CHECK_SCRIPTS.includes(file)) ||
+      ((runnerPack || host.id === 'claude-code') && RUNNER_CHECK_SCRIPTS.includes(file)) ||
       ASSET_DESIGN_PATHS.includes(file) || file === ASSET_DESIGN_STUB || SCENE_GUIDES.includes(file) ||
-      file === DURABLE_RECORDS_GUIDE || PERSONALITY_PATHS.includes(file) || file === ALIAS_PATH ||
+      file === DURABLE_RECORDS_GUIDE || file === 'skills/coding/languages/blood.md' || PERSONALITY_PATHS.includes(file) || file === ALIAS_PATH ||
       file.startsWith('scripts/ledger/queue/') || file === QUEUE_HOOK || file === 'hooks/request-queue.md' ||
       HANDOVER_FILES.includes(file) || AEDILE_TRIAL_FILES.includes(file) || isPushWatch(file) ||
       file === 'scripts/hooks/lib/index-gate.mjs' || SMALL_WARNING_PATHS.includes(file) || file === 'scripts/zero-tests.mjs' || /^scripts\/hooks\/lib\/(open-points|review-tool|transcript-calls)\.mjs$/.test(file) ||
@@ -245,7 +318,17 @@ test('the reviewed adjustment matches the actual added paths selected for every 
   const additions = selectedAdditionsByHost();
   for (const host of Object.keys(HOST_COUNTS)) {
     const runnerPack = host === 'codex' || host === 'antigravity';
-    assert.equal(additions[host].length, { 'claude-code': 207, codex: 179, antigravity: 178, generic: 175 }[host], host);
+    assert.equal(additions[host].length, { 'claude-code': 234, codex: 187, antigravity: 186, generic: 181 }[host], host);
+    assert.deepEqual(ORCHESTRATOR_PROFILE_PATHS.filter((file) => !additions[host].includes(file)), [], `${host} coordinator profile and docs`);
+    assert.deepEqual(RUNNER_PACKAGE_PATHS.filter((file) => additions[host].includes(file)),
+      runnerPack ? RUNNER_PACKAGE_PATHS : [], `${host} coordinator runner dependency`);
+    assert.deepEqual(CODE_AUDIT_PATHS.filter((file) => additions[host].includes(file)),
+      host === 'claude-code' ? CODE_AUDIT_PATHS : [], `${host} code-audit files`);
+    assert.equal(additions[host].includes(CODE_AUDIT_SKILL), true, `${host} code-audit skill`);
+    assert.equal(additions[host].includes(CODE_AUDIT_SKILL_STUB), host !== 'claude-code', `${host} code-audit skill stub`);
+    assert.deepEqual(CLAUDE_TRAIN_VERSION_PATHS.filter((file) => additions[host].includes(file)),
+      host === 'claude-code' ? CLAUDE_TRAIN_VERSION_PATHS : [], `${host} train-version script`);
+    assert.ok(additions[host].includes(TRAIN_VERSION_GUIDE), `${host} train-version guide`);
     assert.equal(additions[host].filter((file) => file.startsWith('scripts/ledger/queue/')).length, 8, host);
     assert.ok(additions[host].includes('scripts/ledger/queue/split.mjs'), host);
     assert.equal(additions[host].includes(QUEUE_HOOK), ['claude-code', 'codex'].includes(host), host);
@@ -260,6 +343,11 @@ test('the reviewed adjustment matches the actual added paths selected for every 
     assert.equal(additions[host].includes('orchestrations/security-assess/contract.json'), runnerPack, host);
     assert.ok(additions[host].includes(WEB_IMPLEMENTATION_GUIDE), host);
     assert.ok(additions[host].includes(DURABLE_RECORDS_GUIDE), host);
+    assert.ok(additions[host].includes('skills/coding/languages/blood.md'), host);
+    assert.deepEqual(CLAUDE_ONLY_CHECK_SCRIPTS.filter((file) => additions[host].includes(file)),
+      host === 'claude-code' ? CLAUDE_ONLY_CHECK_SCRIPTS : [], host);
+    assert.deepEqual(RUNNER_CHECK_SCRIPTS.filter((file) => additions[host].includes(file)),
+      runnerPack || host === 'claude-code' ? RUNNER_CHECK_SCRIPTS : [], host);
     assert.deepEqual([...PERSONALITY_PATHS, ALIAS_PATH].filter((file) => !additions[host].includes(file)), [], host);
     assert.ok(additions[host].includes(DOCUMENT_PRODUCTION_GUIDE), host);
     assert.ok(additions[host].includes(HOST_HANDOFFS_GUIDE), host);
@@ -289,6 +377,28 @@ test('the reviewed adjustment matches the actual added paths selected for every 
   }
   const result = run(inventories(t, { additions }));
   assert.equal(result.code, 0, result.out);
+});
+
+test('the coordinator profile, docs, and runner dependency are required at their package boundaries', (t) => {
+  const baseline = selectedAdditionsByHost();
+  const required = Object.keys(HOST_COUNTS).flatMap((host) => ORCHESTRATOR_PROFILE_PATHS.map((file) => [host, file]));
+  required.push(['codex', RUNNER_PACKAGE_PATHS[0]], ['antigravity', RUNNER_PACKAGE_PATHS[0]]);
+  for (const [host, missing] of required) {
+    const additions = Object.fromEntries(Object.entries(baseline).map(([id, files]) => [id, [...files]]));
+    additions[host] = additions[host].filter((file) => file !== missing);
+    const result = run(inventories(t, { additions }));
+    assert.equal(result.code, 1, `${host} ${missing}`);
+    assert.ok(result.out.includes(`error: ${host}: missing ${missing}\n`), result.out);
+  }
+
+  const additions = Object.fromEntries(Object.entries(baseline).map(([id, files]) => [id, [...files]]));
+  const renamed = 'agents/coordinator.md';
+  additions.codex = additions.codex.filter((file) => file !== ORCHESTRATOR_PROFILE_PATHS[0]);
+  additions.codex.push(renamed);
+  const result = run(inventories(t, { additions }));
+  assert.equal(result.code, 1);
+  assert.ok(result.out.includes(`error: codex: missing ${ORCHESTRATOR_PROFILE_PATHS[0]}\n`), result.out);
+  assert.ok(result.out.includes(`error: codex: unexpected ${renamed}\n`), result.out);
 });
 
 test('the reviewed adjustment reports a missing Pursue runtime file in one host', (t) => {

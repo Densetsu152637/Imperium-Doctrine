@@ -626,6 +626,18 @@
       "tier": "economy",
       "model": "haiku"
     },
+    "orchestrator": {
+      "keys": [
+        "name",
+        "description",
+        "tier",
+        "model"
+      ],
+      "name": "orchestrator",
+      "description": "Doctrine coordinator: assigns authorized workers, reconciles returns and reports gaps to root.",
+      "tier": "specialist",
+      "model": "sonnet"
+    },
     "researcher": {
       "keys": [
         "name",
@@ -684,6 +696,10 @@
     "coding": {
       "name": "coding",
       "description": "Use when writing or changing code: change-size rule, docs alignment, tests, language defaults, pattern guides."
+    },
+    "code-audit": {
+      "name": "code-audit",
+      "description": "Use when auditing code."
     },
     "containers": {
       "name": "containers",

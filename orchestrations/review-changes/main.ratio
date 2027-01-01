@@ -40,7 +40,7 @@ type Host = {
 }
 
 fn rules() -> Str {
-  "Read-only: do not edit files, commit, push or merge. Do not run builds or full test suites; read the diff and the code around it. Check evidence quality and validation support. Verify demonstrated failure for each new check and report missing proof. Every finding needs path:line, evidence, impact and the smallest fix. No style nitpicks."
+  "Read-only: do not edit files or commit. Do not push any branch. Do not merge a pull request or push a merge to any remote branch. Do not manually rerun or trigger CI jobs. Do not run builds or full test suites; read the diff and the code around it. Check evidence quality and validation support. Verify demonstrated failure for each new check and report missing proof. Every finding needs path:line, evidence, impact and the smallest fix. No style nitpicks."
 }
 
 fn analyzer_rule() -> Str {
@@ -181,7 +181,7 @@ fn full_find(s: Settings, adapter: Host, scope: Scope, dimensions: [Dimension]) 
 }
 
 fn vote_lens(s: Settings, adapter: Host, batch: [Candidate], lens: Str) -> Votes? {
-  let brief = "Independent verifier ({lens} lens) for the critic gate on {s.range} in {s.checkout} (read-only). {review_context(s)} For EACH finding, open the code and try to REFUTE it: is it real, reachable and in this diff's responsibility? Default real=false when the evidence does not hold. Give a corrected severity.\n{host.pretty(json.encode(list.map(batch, candidate_json)))}"
+  let brief = "Independent verifier ({lens} lens) for the critic gate on {s.range} in {s.checkout} (read-only). {review_context(s)} For EACH finding, open the code and try to REFUTE it: is it real, reachable and in this diff's responsibility? Default real=false when the evidence does not hold. Give a corrected severity.\n{rules()}\n{host.pretty(json.encode(list.map(batch, candidate_json)))}"
   adapter.vote(opts("Verify", "verify-{text.before(lens, " ")}", "critic", standard), brief)
 }
 
@@ -203,7 +203,7 @@ fn decide_two(s: Settings, adapter: Host, findings: [Candidate], replies: [Votes
     disputed = disputed + [{finding, a, b}]
   }
   if list.is_empty(disputed) { return {confirmed, unverified: []} }
-  let brief = "Arbiter for disputed critic-gate findings on {s.range} in {s.checkout} (read-only). {review_context(s)} Two verifiers disagreed; read the code and both reasons, then decide real or not, with severity.\n{host.pretty(json.encode(list.map(disputed, disputed_json)))}"
+  let brief = "Arbiter for disputed critic-gate findings on {s.range} in {s.checkout} (read-only). {review_context(s)} Two verifiers disagreed; read the code and both reasons, then decide real or not, with severity. {rules()}\n{host.pretty(json.encode(list.map(disputed, disputed_json)))}"
   let replies = adapter.vote(opts("Verify", "arbiter", "critic", standard), brief)
   var unverified: [Confirmed] = []
   for item in disputed {
@@ -249,7 +249,7 @@ fn compact(s: Settings, adapter: Host) -> Output {
     if list.is_empty(candidates) {
       return result(target, ["all"], none, [], 0, coverage)
     }
-    let brief = "Independent verifier for the critic gate on {target.range} in {target.checkout} (read-only). {review_context(target)} For EACH finding, open the code and try to REFUTE it; default real=false when the evidence does not hold. Give a corrected severity.\n{host.pretty(json.encode(list.map(reply.findings, finding_json)))}"
+    let brief = "Independent verifier for the critic gate on {target.range} in {target.checkout} (read-only). {review_context(target)} For EACH finding, open the code and try to REFUTE it; default real=false when the evidence does not hold. Give a corrected severity. {rules()}\n{host.pretty(json.encode(list.map(reply.findings, finding_json)))}"
     let verdicts = adapter.vote(opts("Verify", "verify", "critic", standard), brief)
     let findings = list.filter_map::<Candidate, Confirmed>(candidates, |finding| {
       if let verdict = vote_for(verdicts, finding.id) {

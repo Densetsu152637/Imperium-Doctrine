@@ -1,10 +1,14 @@
 # Swarm trains
 
+At departure, use each repository's baseline and distinct completed implementation IDs per the [release-train checklist](../operations/train-version.md). Owner approval and release gates still apply.
+
+New repositories may adopt [fast experimental checks and tested promotion](../ci-and-hardware/native-os-ci.md#experimental-promotion-for-new-repositories). This does not change the CI policy of an existing repository or authorize migrating Doctrine or Models.
+
 Role: root. Lane: core. Load when: a swarm builds forests of a plan or roadmap, or the owner says "zerg it", "zerg this" or "zerg the roadmap".
 
 **Swarm or zerg.** The only difference: a swarm has a bounded tier, so it can afford more remote CI. A zerg is so fast that remote CI cannot keep up, so it runs fewer remote checks. Fewer means fewer remote runs, never fewer tests: the same suites run locally at every join, and nothing is finished or published without the full local run and the final remote run.
 
-Every swarm that builds forests runs by the workflow [`swarm-roadmap`](../../workflows/swarm-roadmap.js): two or more forests as a train that pushes nothing, a single one as one `implement-node` run that opens its draft pull request. Where an older sentence about swarms differs, this file wins. Swarms that build no forests keep their own shape.
+Forest-building swarms use [`swarm-roadmap`](../../workflows/swarm-roadmap.js): 2+ forests form a push-free train; one runs `implement-node` to open a draft PR. This guide wins conflicts. Swarms without forests keep their shape.
 
 ## Sizes
 
@@ -93,15 +97,7 @@ Steps, call, limits, side runs, resuming, [open entries](launch.md#open-entries)
 
 ## Publication
 
-The workflow never pushes, publishes or merges to a protected branch. Root does, under `doctrine:git-publication`:
-
-1. First prove every platform this computer can, for example Linux in a container. The rest is in `unproven`.
-2. Push the train and open **one** pull request per repository that lists the forests and node IDs. In a repository with release trains it is the release branch, or goes into the open one.
-3. A red run: collect all failing jobs, `doctrine:triage-ci`, one repair, a delta critic, an auditor for security files, one push. A repair makes a new head and so one more run. Rerun failed jobs alone only for flakes and dead runners. Record each run with `mark remote <repo>-<n> --state <state> --sha <sha>` and report the number.
-
-**Remote CI at joins (swarm only).** Pass `remoteChecks: true`. While the run works, root repeats `next-join --state <state> --after <n> --wait 540`, pushes that commit to the train's draft pull request, cancels the superseded run, and records it: `mark remote <repo>-<n> --state <state> --sha <sha> --file <JSON { failures: [{ test, signature, cause }] }>`. When not every job ran to its end (cancelled or partly run), add `--partial yes`: its failures are repaired, and it ends no earlier failure. The next join takes each run once, and its failures are repaired. `needsRemoteRun` names repairs that only a later remote run can prove. Push no joined state that shows `securityPending`: it holds security code or a security repair without an audit, an open finding of an auditor, or a forest whose critic has not finished.
-
-**"Then ship it"** covers push, merge and release only for the project the owner said it about, under the ordinary release gates. Without it the run ends with a finished, reviewed train.
+See the [swarm train publication procedure](train-publication.md#publication).
 
 ## What a swarm train suspends
 
@@ -113,10 +109,9 @@ The workflow never pushes, publishes or merges to a protected branch. Root does,
 | The same implementer and critic for a forest's repairs | batch repairs, until the train's pull request is open |
 | Merge evidence and checks per forest | the join's test run on the train head |
 | CI-first: no local suites | the join's runs, under a lease |
-| At most 32 nodes per release train | the size of this train; the next ordinary train has the limit again |
 
 **Never suspended:** the security review before anything leaves the machine, permissions, protected branches, publishing authority, the hardware lease, test strictness and private-data rules. Work outside the train keeps the ordinary rules at all times.
 
 ## Hosts without a workflow runner
 
-Root does the same by hand with the same tables: build-only briefs as soon as the parents are built, a critic at each hand-back, repairs in batches, one merger at a time, the marker script, the seam and security reviews, and the account of every forest.
+Root authorizes one coordinator for the whole swarm invocation. It plans the declared independent work, records task/worker/attempt ownership and returns assignments or blockers. When a structured runner is absent, Root does the same by hand with the same tables: build-only briefs as soon as the parents are built, a critic at each hand-back, repairs in batches, one merger at a time, the marker script, the seam and security reviews, and the account of every forest. Root forwards authorized assignments to workers, returns outcomes to the same coordinator for continuation and records the account. Preserve worker count, isolation, budgets and review gates. Root authorizes succession only after the prior coordinator is stopped, and retains acceptance and owner decisions. Use the same tables: build-only briefs as soon as the parents are built, a critic at each hand-back, repairs in batches, one merger at a time, the marker script, the seam and security reviews, and the account of every forest.

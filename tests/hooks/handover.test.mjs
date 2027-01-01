@@ -30,6 +30,7 @@ const parts = {
   researcher: { sources: [{ ref: 'https://example.org/spec', supports: 'limit is 10' }], questions: ['is it per user?'] },
   tester: { tests: [{ name: 'rejects empty', state: 'failing as expected' }], uncovered: ['large input'] },
   validator: { checks: [{ check: 'N1', result: 'unrun', how: 'node --test' }] },
+  orchestrator: { assigned: [{ task: 'T2', worker: 'agent-a', revision: 'a1b2c3d4', attempt: 1 }], reconciled: [{ task: 'T2', worker: 'agent-a', revision: 'a1b2c3d4', attempt: 1, outcome: 'complete', evidence: 'a1b2c3d4 src/a.js:1' }], unresolved: [] },
 };
 
 const make = (profile, over = {}) => ({

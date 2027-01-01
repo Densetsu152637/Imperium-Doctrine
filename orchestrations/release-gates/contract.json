@@ -68,6 +68,45 @@
                 "type": "string"
               }
             },
+            "train": {
+              "type": "object",
+              "description": "Per-package release/train.json v1 record; omit on non-train packages.",
+              "properties": {
+                "schemaVersion": {
+                  "type": "integer"
+                },
+                "baseTag": {
+                  "type": "string"
+                },
+                "baseCommit": {
+                  "type": "string"
+                },
+                "nodes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "commit": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "commit"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "schemaVersion",
+                "baseTag",
+                "baseCommit",
+                "nodes"
+              ]
+            },
             "dryRun": {
               "type": "string",
               "description": "the dry-run publish command"

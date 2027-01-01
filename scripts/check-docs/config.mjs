@@ -6,7 +6,11 @@ export const CONFIG = {
   entryBudgetBytes: 10000,
   // The root workflow is injected whole by the SessionStart loader (9,500-char cap minus its directive).
   // The plan README is part of the pinned tools: its budget is its present size, so each update of the pin raises it here.
-  fileBudgets: { 'workflows/AGENTS.root.md': 8800, 'scripts/plan/README.md': 53643 },
+  fileBudgets: {
+    'workflows/AGENTS.root.md': 8800,
+    'scripts/plan/README.md': 53643,
+    'plugins/imperium-tools/tools/plan/README.md': 53643,
+  },
   otherBudgetBytes: 16000,
   // Plan documents are transient (deleted at completion), and scripts/plan is a pinned copy whose code is sized at its
   // source. Its README has its own entry above, so growth is seen when the copy moves
@@ -20,7 +24,7 @@ export const CONFIG = {
   // GitHub issue and PR templates are copied into each repository's .github/ and are not Doctrine docs: no H1 or Role line.
   githubTemplateDirs: ['templates/github'],
   // The Lane tag is optional until every file carries one; a tagged line keeps its role word first.
-  roleLine: /^Role: (root|leaf|shared)\.( Lane: (core|claude|imperium|codex|antigravity)\.)? Load when: .+/,
+  roleLine: /^Role: (root|leaf|shared|orchestrator)\.( Lane: (core|claude|imperium|codex|antigravity)\.)? Load when: .+/,
   forbiddenSkillKeys: ['context', 'disable-model-invocation', 'allowed-tools'],
   excludeDirs: ['tests', 'node_modules', '.git'],
   optionalMissingPrefixes: ['local-paths/'],
@@ -56,6 +60,7 @@ export const CONFIG = {
   agentTiers: ['economy', 'specialist'],
   agentDescriptionMax: 200,
   agentDescriptionPrefix: 'Doctrine leaf:',
+  agentCoordinatorDescriptionPrefix: 'Doctrine coordinator:',
 
   // The leaf index, whose rows may name a root-only skill only in a "Never" Load cell.
   leafEntrance: 'workflows/AGENTS.leaf.md',

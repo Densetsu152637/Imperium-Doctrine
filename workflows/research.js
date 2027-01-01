@@ -3,6 +3,7 @@ export const meta = {
   description: 'Doctrine research sweep: parallel researchers each searching one way, dedupe and rank sources, deep-read the best, completeness check, cited synthesis',
   whenToUse: 'An external-evidence question that one search angle would miss: compare options, survey a field, or verify claims with citations.',
   phases: [
+    { title: 'Coordinate', detail: 'root-authorized coordinator assigns available work and closes the invocation' },
     { title: 'Sweep', detail: 'one researcher per search modality, each blind to the others' },
     { title: 'Read', detail: 'deep-read each ranked source into cited claims' },
     { title: 'Check', detail: 'completeness critic: unread sources, unverified claims, missing modalities' },
@@ -65,6 +66,48 @@ const ECON = { model: TIERS.economy, effort: 'low' }
 const SPEC = { model: TIERS.specialist, effort: 'medium' }
 const FRONT = { model: TIERS.frontier, effort: 'high' }
 
+const COORDINATION = { type: 'object', properties: {
+  decision: { type: 'string', enum: ['assign', 'complete', 'block'] },
+  assignments: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, order: { type: 'integer' } }, required: ['id', 'order'] } },
+  summary: { type: 'string' },
+}, required: ['decision', 'assignments', 'summary'] }
+let coordinatorStarted = false
+let planning = Promise.resolve()
+let workSerial = 0
+async function coordinatedWave(tasks) {
+  const pending = new Map(tasks.map((task) => [task.id, task]))
+  const values = new Map()
+  while (pending.size) {
+    const candidates = [...pending.values()].map(({ id, prompt, options }) => ({ id, label: options.label, role: options.agentType, phase: options.phase, brief: prompt, isolation: options.isolation }))
+    const plan = planning.then(async () => {
+      const response = await agent(
+        `Coordinate the ${meta.name} workflow. Question: ${question}. Context: ${a.context || ''}. Assign only declared available work; do not invent tasks, widen permissions or start nested swarms. Report blockers. Candidates:\n${JSON.stringify(candidates)}`,
+        { label: coordinatorStarted ? 'orchestrator:continue' : 'orchestrator:plan', phase: 'Coordinate', schema: COORDINATION, model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:orchestrator', coordination: { event: coordinatorStarted ? 'continue' : 'plan', candidates } }
+      )
+      coordinatorStarted = true
+      if (!response || !Array.isArray(response.assignments)) throw new Error('Coordinator returned a malformed plan')
+      if (response.decision === 'block') throw new Error(`Coordinator blocked research: ${response.summary}`)
+      if (response.decision !== 'assign' || !response.assignments.length) throw new Error('Coordinator did not assign available research work')
+      const ids = new Set(candidates.map((candidate) => candidate.id))
+      const assigned = [...response.assignments].sort((a, b) => a.order - b.order)
+      if (assigned.some((item, index) => !ids.has(item.id) || item.order !== index) || new Set(assigned.map((item) => item.id)).size !== assigned.length) throw new Error('Coordinator returned invalid assignments')
+      return assigned.map((item) => pending.get(item.id))
+    })
+    planning = plan.then(() => undefined, () => undefined)
+    const assigned = await plan
+    const results = await parallel(assigned.map((task) => () => agent(task.prompt, { ...task.options, model: task.options.model, coordination: { event: 'work', id: task.id } })))
+    assigned.forEach((task, index) => { values.set(task.id, results[index]); pending.delete(task.id) })
+  }
+  return tasks.map((task) => values.get(task.id))
+}
+const coordinatedAgent = (prompt, options) => coordinatedWave([{ id: `${++workSerial}:${options.label}`, prompt, options }]).then(([value]) => value)
+async function closeCoordination() {
+  const response = await planning.then(() => agent('Review all outcomes and close this invocation as complete, or report a blocker. No work remains.', {
+    label: 'orchestrator:continue', phase: 'Coordinate', schema: COORDINATION, model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:orchestrator', coordination: { event: 'continue', candidates: [] },
+  }))
+  if (!response || response.decision !== 'complete' || response.assignments.length) throw new Error('Coordinator did not complete research cleanly')
+}
+
 const a = typeof args === 'string' ? { question: args } : (args || {})
 const question = a.question || ''
 const TIER = a.tier || 2
@@ -78,7 +121,7 @@ const ALL_MODALITIES = a.modalities || [
 ]
 const MODALITIES = a.modalities ? ALL_MODALITIES : ALL_MODALITIES.slice(0, TIER <= 1 ? 2 : 5)
 const ctx = a.context ? `\nContext: ${a.context}` : ''
-const RULES = 'Follow the Doctrine research skill: prefer primary sources, record dates and versions, separate evidence from inference. Do not edit code, commit or push.'
+const RULES = 'Follow the Doctrine research skill: prefer primary sources, record dates and versions, separate evidence from inference. Do not edit code or commit. Do not push any branch. Do not merge a pull request or push a merge to any remote branch. Do not manually rerun or trigger CI jobs.'
 const BLIND = a.blindCritic === true
 const RECORD = a.record === true
 // Blind-first (DCT-ORIGWF/13): the first critic is told it sees no answer yet. Empty when the flag is unset, so the default prompt is unchanged.
@@ -115,17 +158,19 @@ const FINAL = {
   required: ['answer', 'confidence', 'claims', 'gaps'],
 }
 
-const sweep = (m, label) => agent(
-  `Research sweep. Question: ${question}${ctx}
-Search only by this angle: ${m}. Return the most relevant sources you found (URL, title, why it matters, relevance 0-1). Do not deep-read yet. ${RULES}`,
-  { label, phase: 'Sweep', schema: replySchema(SOURCES, 'Sources'), model: ECON.model, effort: ECON.effort, agentType: 'doctrine:researcher' }
-)
-const read = (s) => agent(
-  `Deep-read this source for the question "${question}"${ctx}
+const sweepTask = (m, label) => {
+  const options = { label, phase: 'Sweep', schema: replySchema(SOURCES, 'Sources'), model: ECON.model, effort: ECON.effort, agentType: 'doctrine:researcher' }
+  return { id: label, options, prompt: `Research sweep. Question: ${question}${ctx}
+Search only by this angle: ${m}. Return the most relevant sources you found (URL, title, why it matters, relevance 0-1). Do not deep-read yet. ${RULES}` }
+}
+const sweep = (m, label) => coordinatedWave([sweepTask(m, label)]).then(([value]) => value)
+const readTask = (s) => {
+  const options = { label: `read:${s.title.slice(0, 40)}`, phase: 'Read', schema: replySchema(CLAIMS, 'Reading'), model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:researcher' }
+  return { id: `${options.label}:${s.url}`, options, prompt: `Deep-read this source for the question "${question}"${ctx}
 Source: ${s.title} <${s.url}>
-Extract the claims that bear on the question, each with a short supporting quote (under 15 words) and its strength; give the source date. ${RULES}`,
-  { label: `read:${s.title.slice(0, 40)}`, phase: 'Read', schema: replySchema(CLAIMS, 'Reading'), model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:researcher' }
-)
+Extract the claims that bear on the question, each with a short supporting quote (under 15 words) and its strength; give the source date. ${RULES}` }
+}
+const read = (s) => coordinatedWave([readTask(s)]).then(([value]) => value)
 
 // Tier 1 ("cook"): 2 agents in total. One researcher sweeps the first two modalities and deep-reads its best sources
 // itself; one synthesizer writes the cited answer. No completeness check.
@@ -137,20 +182,21 @@ if (TIER <= 1) {
     properties: { sources: { type: 'array', items: { type: 'object', properties: { url: { type: 'string' }, date: { type: 'string' }, claims: CLAIMS.properties.claims }, required: ['url', 'date', 'claims'] } } },
     required: ['sources'],
   }
-  const swept1 = await agent(
+  const swept1 = await coordinatedAgent(
     `Research question: ${question}${ctx}
 Search by these angles: ${MODALITIES.join('; ')}. Deep-read the ${DEPTH} most relevant sources and, for each, extract the claims that bear on the question with a short supporting quote (under 15 words), a strength and the source date. ${RULES}`,
     { label: 'sweep+read', phase: 'Read', schema: replySchema(LEDGER, 'Ledger'), model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:researcher' }
   )
   const ledger1 = swept1?.sources || []
   phase('Synthesize')
-  const final1 = ledger1.length ? await agent(
+  const final1 = ledger1.length ? await coordinatedAgent(
     `Synthesize the research on "${question}"${ctx}
-Build a cited answer: each claim with its source URLs and strength, an overall confidence, and the gaps that remain (no completeness check ran). Distinguish evidence from inference.${a.report ? ` Also write the full report as Markdown to ${a.report}; write nothing else.` : ' Write no files.'}
+Build a cited answer: each claim with its source URLs and strength, an overall confidence, and the gaps that remain (no completeness check ran). Distinguish evidence from inference.${a.report ? ` Also write the full report as Markdown to ${a.report}; write nothing else.` : ' Write no files.'} ${RULES}
 Ledger:
 ${JSON.stringify(ledger1, null, 1)}`,
     { label: 'synthesize', phase: 'Synthesize', schema: replySchema(FINAL, 'Summary'), model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:researcher' }
   ) : null
+  await closeCoordination()
   return {
     question,
     ...(final1 || { answer: null, confidence: 'low', claims: [], gaps: [swept1 ? 'no sources found' : 'research agent failed'] }),
@@ -160,7 +206,7 @@ ${JSON.stringify(ledger1, null, 1)}`,
 
 log(`Research: ${MODALITIES.length} modalities -> ${MODALITIES.length} researchers; up to ${DEPTH} deep reads`)
 phase('Sweep')
-const swept = await parallel(MODALITIES.map((m, i) => () => sweep(m, `sweep:${i + 1}`)))
+const swept = await coordinatedWave(MODALITIES.map((m, i) => sweepTask(m, `sweep:${i + 1}`)))
 const failedModalities = MODALITIES.filter((m, i) => !swept[i])
 // Barrier justified: dedupe and rank across every modality before the expensive deep reads.
 const byUrl = new Map()
@@ -173,7 +219,10 @@ const kept = ranked.slice(0, DEPTH)
 if (ranked.length > kept.length) log(`Deep-reading the top ${kept.length} of ${ranked.length} sources; ${ranked.length - kept.length} lower-ranked dropped`)
 
 phase('Read')
-const readAll = async (list) => (await pipeline(list, async (s) => ({ source: s, read: await read(s) }))).filter((r) => r && r.read)
+const readAll = async (list) => {
+  const results = await coordinatedWave(list.map(readTask))
+  return list.map((source, index) => ({ source, read: results[index] })).filter((result) => result.read)
+}
 const notes = await readAll(kept)
 
 phase('Check')
@@ -183,9 +232,9 @@ const ROUNDS = TIER <= 1 ? 0 : TIER >= 3 ? 3 : 1
 let gaps = []
 let gapRounds = 0
 for (let round = 1; round <= ROUNDS; round++) {
-  const check = await agent(
+  const check = await coordinatedAgent(
     `Completeness critic (round ${round}) for research on "${question}"${ctx}
-Modalities run: ${MODALITIES.join('; ')}${failedModalities.length ? ` (failed: ${failedModalities.join('; ')})` : ''}. Sources read: ${notes.length}.${blindNote}
+Modalities run: ${MODALITIES.join('; ')}${failedModalities.length ? ` (failed: ${failedModalities.join('; ')})` : ''}. Sources read: ${notes.length}.${blindNote} ${RULES}
 List what is missing: an unrun search angle, a claim with a single weak source, a contradiction left unresolved, an obvious source not read. Give one concrete search for each gap; return none if coverage is adequate.
 Ledger:
 ${JSON.stringify(ledger(), null, 1)}`,
@@ -195,7 +244,7 @@ ${JSON.stringify(ledger(), null, 1)}`,
   if (!gaps.length) break
   gapRounds++
   log(`Completeness round ${round}/${ROUNDS}: ${gaps.length} gap(s); filling`)
-  const more = await parallel(gaps.map((g, i) => () => sweep(`${g.search} (gap: ${g.gap})`, `gap:${round}.${i + 1}`)))
+  const more = await coordinatedWave(gaps.map((g, i) => sweepTask(`${g.search} (gap: ${g.gap})`, `gap:${round}.${i + 1}`)))
   const fresh = more.filter(Boolean).flatMap((r) => r.sources).filter((s) => !byUrl.has(urlKey(s.url))).sort((x, y) => y.relevance - x.relevance)
   const extra = fresh.slice(0, gaps.length * 2)
   if (fresh.length > extra.length) log(`Gap round ${round}: reading ${extra.length} of ${fresh.length} new sources; the rest dropped`)
@@ -206,9 +255,9 @@ ${JSON.stringify(ledger(), null, 1)}`,
 if (!ROUNDS) log('Tier 1: completeness check skipped')
 
 phase('Synthesize')
-const final = await agent(
+const final = await coordinatedAgent(
   `Synthesize the research on "${question}"${ctx}
-Build a cited answer: each claim with its source URLs and strength, an overall confidence, and the gaps that remain${gaps.length ? ` (the completeness critic named: ${gaps.map((g) => g.gap).join('; ')})` : ''}. Distinguish evidence from inference.${a.report ? ` Also write the full report as Markdown to ${a.report}; write nothing else.` : ' Write no files.'}
+Build a cited answer: each claim with its source URLs and strength, an overall confidence, and the gaps that remain${gaps.length ? ` (the completeness critic named: ${gaps.map((g) => g.gap).join('; ')})` : ''}. Distinguish evidence from inference.${a.report ? ` Also write the full report as Markdown to ${a.report}; write nothing else.` : ' Write no files.'} ${RULES}
 Ledger:
 ${JSON.stringify(ledger(), null, 1)}`,
   { label: 'synthesize', phase: 'Synthesize', schema: replySchema(FINAL, 'Summary'), model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:researcher' }
@@ -218,9 +267,9 @@ const out = final || { answer: null, confidence: 'low', claims: [], gaps: ['synt
 // Blind-first second call (DCT-ORIGWF/13): only now does a critic read the finished answer, and it reports disagreements only.
 let draftGaps = []
 if (BLIND && final) {
-  const draft = await agent(
+  const draft = await coordinatedAgent(
     `Draft critic for research on "${question}"${ctx}
-The evidence ledger was assessed before this answer was read. Compare the answer with the ledger: list each place where its answer, confidence or claims go beyond or disagree with the ledger. Return none if there are none. Keep each disagreement as stated; do not weigh or vote on them.
+The evidence ledger was assessed before this answer was read. Compare the answer with the ledger: list each place where its answer, confidence or claims go beyond or disagree with the ledger. Return none if there are none. Keep each disagreement as stated; do not weigh or vote on them. ${RULES}
 Answer:
 ${JSON.stringify(final, null, 1)}
 Ledger:
@@ -240,6 +289,7 @@ const record = RECORD ? {
   limitations: [...out.gaps, ...draftGaps],
 } : undefined
 
+await closeCoordination()
 return {
   question,
   ...out,

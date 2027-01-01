@@ -1,13 +1,15 @@
-# Imperium-Tools pin
+# Imperium-Tools mirror
 
 Role: shared. Lane: claude.
 
-Fix the copied scripts in [Imperium-Tools](https://github.com/Densetsu152637/Imperium-Tools), then update Doctrine to a release tag.
+The `scripts/` mirror is pinned to Imperium-Tools `0.5.1` at tag commit `62785f667a1e4ab78ea6ab6137896c13c8f43f8d`, embedded under `plugins/imperium-tools/tools/`. Preserve the existing script paths for Doctrine callers; change Tools-owned files in the embedded source and update this mirror and both locks together.
 
-- `node scripts/tools-sync.mjs` checks the checkout against `scripts/imperium-tools.lock.json` offline.
-- `node scripts/tools-sync.mjs --verify` also compares the lock with the tag on upstream `main`.
-- `node scripts/tools-sync.mjs --version <x.y.z>` copies the release and rewrites the lock after checking that all required roots are present.
+- `node scripts/tools-sync.mjs` checks the union of the base and extra locks offline.
+- `node scripts/tools-sync.mjs --verify` checks all 163 mapped files against embedded source, including file names, source and mapped SHA-256 digests, and tracked file modes. It does not contact another repository.
+- The command has no release refresh mode. To change the mirror, update the embedded plugin source and both locks in a reviewed Doctrine change; then use `--verify` to check the mapped files, source digests, provenance, and modes offline.
 
-The current `0.5.0` pin covers [plan](../plan/README.md), usage-report, [changelog-assemble](../changelog-assemble/README.md), context, retire, fresh-base, merge-train and publish-check, each entry point with its directory where one exists, plus `lib/` and `find-program.mjs`; fix these in Imperium-Tools, not here. Pins below `0.3.0` use the narrower set of plan, usage-report and changelog-assemble with their directories. The checker requires every root in the selected scope.
+The current `0.5.1` pin covers [plan](../plan/README.md), usage-report, [changelog-assemble](../changelog-assemble/README.md), context, retire, fresh-base, merge-train, publish-check, code-find, docs, merge-check, hw_trace, `lib/` and `find-program.mjs` across both locks.
 
-CI also runs the base branch's verifier against the proposed lock. Land support for the expanded scope on each base before proposing the pin change against it.
+`scripts/imperium-tools.lock.json` records 116 mapped paths. `scripts/imperium-tools-extra.lock.json` records the 47 added paths under code-find, docs, merge-check and hw_trace. The mirrored hw_trace README changes only its three repository-relative links to immutable GitHub links at the lock's source commit; the extra lock records both the source digest and mapped digest plus the transform ID. The plugin README remains byte-identical to the source.
+
+The locks share repository, version and source commit provenance. `--verify` rejects mismatched provenance, duplicate or missing paths, unlisted embedded files, changed source bytes, changed mapped bytes, wrong modes, and unsupported README transforms. The retired `--version` option is rejected as an unknown argument.

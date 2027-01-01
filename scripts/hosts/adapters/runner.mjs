@@ -5,9 +5,9 @@ import { listFiles } from '../../check-docs/files.mjs'
 const runtime = [
   /^workflows\/[a-z0-9-]+\.js$/,
   /^orchestrations\/[a-z0-9-]+\/(contract|fixture|trace\.golden)\.json$/,
-  /^scripts\/workflows\/(backend|isolation|profiles|run|runner)\.mjs$/,
+  /^scripts\/workflows\/(backend|isolation|orchestrator|profiles|run|runner)\.mjs$/,
   /^scripts\/orchestrations\/(contracts|runtime|schema|trace)\.mjs$/,
-  /^scripts\/check-docs\/(config|files|markdown|workflow-scripts)\.mjs$/,
+  /^scripts\/check-docs\/(config|files|markdown|workflow-effects|workflow-scripts)\.mjs$/,
   /^scripts\/hosts\/adapters\/(codex|google)\.mjs$/,
   /^scripts\/hosts\/lib\/(agent-text|frontmatter|links)\.mjs$/,
 ]

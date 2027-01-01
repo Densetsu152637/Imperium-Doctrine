@@ -1,0 +1,31 @@
+name: Hardware trace
+on:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  hardware-trace:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: plugins/imperium-tools/tools
+    env:
+      UV_PYTHON_PREFERENCE: only-managed
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.14.0
+          enable-cache: false
+      - name: Install Python 3.12
+        run: uv python install 3.12
+      - name: Run the hardware-trace tests
+        timeout-minutes: 5
+        run: uv run --no-project --python 3.12 python -B -m unittest discover -s ../../../tests/hw_trace

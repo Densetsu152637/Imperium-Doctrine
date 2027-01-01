@@ -13,9 +13,9 @@ Adapters change no policy, authority or priority; host system instructions and u
 ## Dispatch and agents
 
 - Each Doctrine agent profile is generated as an Antigravity custom agent, `.agents/agents/doctrine-<name>.md`: Markdown with `name`, `description` and `model` frontmatter, then the profile text. The `doctrine-` prefix keeps them apart from the host's built-in agents.
-- Root dispatches a leaf by asking Antigravity to run the named agent with the brief schema, then reads the result file the leaf writes. A leaf starts without root's conversation (fresh context).
-- Where subagents are not available in the session, root executes each leaf role itself in sequence, loading the leaf entrance (`workflows/AGENTS.leaf.md`) and profile before the work and returning to root duties after.
-- Cancel a running leaf with Antigravity's own stop control. Message a peer or a returned agent only through the control that does so; where there is none, hand the text back through root.
+- Root dispatches one `doctrine:orchestrator` per swarm with the coordination brief. It may dispatch only the workers assigned there, reconcile their results and return to root. Root retains authorization, external actions, acceptance, integration and publication.
+- Where subagents are unavailable, root designates one driver to carry the canonical `agents/orchestrator.md` profile and perform the same bounded coordination through sequential handoffs. The driver does not gain root authority.
+- Only the orchestrator may dispatch its already-assigned worker batch; other leaves never dispatch. Cancel a running agent with Antigravity's own stop control. Message a peer or a returned agent only through the control that does so; where there is none, hand the text back through root.
 - Never run two writers in one working tree. Documented, unverified: the host has a `branch` isolation setting for agents; Doctrine does not set it, so give each writer its own checkout (see Worktrees).
 
 ## Model and effort
@@ -33,7 +33,7 @@ Tiers are `economy`, `specialist` and `frontier`. A tier absent from the file st
 The pack ships an opt-in [Antigravity hook](https://antigravity.google/docs/hooks.md) template. To enable it, replace `<absolute-pack-path>` in `hooks.example.json` with the trusted absolute install path using forward slashes, then merge the named entry into the workspace `.agents/hooks.json`. The shell guard denies with JSON and exit zero. A host launch failure can still allow a command.
 
 - Git guard: no force-push, no stash, no history rewrite, no commit or push outside the assigned branch.
-- Leaf guard: a leaf never dispatches, never pushes to a branch it does not own and never merges.
+- Leaf guard: ordinary leaves never dispatch, push to a branch they do not own or merge. Only `doctrine:orchestrator` may dispatch its already-assigned worker batch; it cannot expand authority or merge.
 - Result gate: a leaf returns one result file in the schema before it stops.
 - Request queue: no prompt or stop hook is wired on this host, so nothing is recorded and no turn is held. Run `node scripts/ledger.mjs queue --host antigravity --session <id> add "<request>"` for each owner request, and `list` before ending a turn.
 - Intake gate, skill guard, output trim, prompt reminder and lesson capture: follow the owner file for each, applying it by hand.

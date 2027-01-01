@@ -5,6 +5,8 @@ description: "Use when building, testing or linting: CI-first checks, build outp
 
 # CI and shared hardware
 
+For analysis of an already authorized hardware trace, use the explicitly invoked [Imperium-Tools hardware-trace skill](../../plugins/imperium-tools/skills/hardware-trace/SKILL.md). It does not authorize starting a workload, collecting live telemetry or changing hardware; follow the scope and lease rules below for any authorized collection.
+
 Role: shared. Lane: core. Load when: building, testing or linting, or running checks on shared hardware.
 
 ## CI-first checks
@@ -22,7 +24,7 @@ Local builds, test suites and compiling linters (for example `cargo build`, `car
 - Waiting on CI is not a pass: the check stays unverified until the hosted run for that revision completes.
 - The checks that gate a merge or release (standardised tests only for the integration branch, OS-native legs, security-boundary and release rules) and the rule that no tests run after a merge are in [CI merge gates](native-os-ci.md).
 - Under [release trains](../../guides/git-publication.md#release-trains), hosted CI runs only for complete trains; node PRs, security-boundary ones included, run none (they keep their attack-first critic review and hand-merge).
-- When many PRs run in parallel, design CI so PR-time runs are affected-only with fast-fail and the full run happens once per merge train; see [CI speed](../github-actions/ci-speed.md). A cargo target directory shared across worktrees is mtime-based: touch the crate sources before the first build in a worktree ([FAIL-005](../../learning/failure-catalog-ci.md#fail-005-shared-cargo-target-dir-reuses-stale-artifacts)).
+- When many PRs run in parallel, design CI so PR-time runs are affected-only with fast-fail and the full run happens once per merge train; see [CI speed](../github-actions/ci-speed.md). For a new repository adopting fast experimental checks and a tested promotion PR to `main`, use the exact-candidate and default-preservation rules in [CI merge gates](native-os-ci.md#experimental-promotion-for-new-repositories). Existing repositories retain their current defaults and check placement unless the owner separately approves a migration. A cargo target directory shared across worktrees is mtime-based: touch the crate sources before the first build in a worktree ([FAIL-005](../../learning/failure-catalog-ci.md#fail-005-shared-cargo-target-dir-reuses-stale-artifacts)).
 
 ## Reuse for unchanged inputs
 

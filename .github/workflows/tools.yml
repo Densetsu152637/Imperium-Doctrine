@@ -1,0 +1,85 @@
+name: Tools package checks
+on:
+  workflow_call:
+    inputs:
+      scope:
+        description: Docs workflow test scope
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  node:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.scope == 'full' && '["ubuntu-latest","windows-latest"]' || '["ubuntu-latest"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Fetch checksum-verified ast-grep
+        run: node .github/fetch-ast-grep.mjs
+      - name: Run Tools Node suites
+        env:
+          IMPERIUM_REQUIRE_AST_GREP: '1'
+        run: >-
+          node --test
+          "tests/changelog/**/*.test.mjs"
+          "tests/code-find/**/*.test.mjs"
+          "tests/context/**/*.test.mjs"
+          "tests/docs/**/*.test.mjs"
+          "tests/find-program/**/*.test.mjs"
+          "tests/fresh-base/**/*.test.mjs"
+          "tests/imperium-tools/coverage.test.mjs"
+          "tests/imperium-tools/repo/**/*.test.mjs"
+          "tests/merge-check/**/*.test.mjs"
+          "tests/merge-train/**/*.test.mjs"
+          "tests/plan/**/*.test.mjs"
+          "tests/publish-check/**/*.test.mjs"
+          "tests/retire/**/*.test.mjs"
+          "tests/usage-report/**/*.test.mjs"
+  cas:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ matrix.os == 'windows-latest' && 60 || 35 }}
+    defaults:
+      run:
+        working-directory: plugins/imperium-cas/tools/cas
+    env:
+      UV_PYTHON_PREFERENCE: only-managed
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.14.0
+          enable-cache: false
+      - name: Install Python 3.12
+        run: uv python install 3.12
+      - name: Install locked CAS dependencies without builds
+        run: uv sync --locked --no-build
+      - name: Check hardware trace capture and offline reports
+        timeout-minutes: 3
+        run: uv run --no-sync python -B -m unittest discover -s ../../../../tests/hw_trace
+      - name: Lint CAS and fixtures
+        run: uv run --no-sync ruff check . ../../../../tests/cas
+      - name: Check CAS formatting
+        run: uv run --no-sync ruff format --check . ../../../../tests/cas
+      - name: Run CAS Python tests
+        run: uv run --no-sync pytest
+      - name: Check every protection detects removal
+        run: uv run --no-sync python ../../../../tests/cas/removal.py
+      - name: Run CAS Node entry tests
+        run: node --test ../../../../tests/cas/cas.test.mjs ../../../../tests/cas/hook.test.mjs
+      - name: Run real CAS setup and calls
+        run: node ../../../../tests/cas/real.mjs

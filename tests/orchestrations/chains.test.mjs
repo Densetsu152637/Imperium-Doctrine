@@ -172,7 +172,7 @@ test('publication reflects a draft-producing wave and a commit-only wave', async
   const commit = await chains({ commitOnly: true, chains: [[node('A1')]] })
   assert.equal(commit.result.pushed, false)
   assert.equal(commit.result.chains[0].nodes[0].pushed, false)
-  assert.match(commit.calls[0].prompt, /Commit only/)
+  assert.match(commit.calls[0].prompt, /Commit-only: do not push any branch or open a pull request/)
 })
 
 test('the documented chain example validates and selects the requested auditor', async () => {

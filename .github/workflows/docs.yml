@@ -71,6 +71,23 @@ jobs:
           else
             node scripts/check-docs.mjs
           fi
+      - name: Check Blood guide examples (Linux x86-64)
+        shell: bash
+        timeout-minutes: 4
+        run: |
+          set -euo pipefail
+          [[ "${GITHUB_ACTIONS:-}" == 'true' && "${RUNNER_ENVIRONMENT:-}" == 'github-hosted' && "${RUNNER_OS:-}" == 'Linux' && "${RUNNER_ARCH:-}" == 'X64' ]] || { echo 'Blood compiler download is restricted to GitHub-hosted Linux x86-64.'; exit 1; }
+          archive="$RUNNER_TEMP/blood-0.0.27-linux-x86_64.tar.gz"
+          unpack="$RUNNER_TEMP/blood-0.0.27"
+          url='https://github.com/anomalyco/blood/releases/download/v0.0.27/blood-0.0.27-linux-x86_64.tar.gz'
+          curl --fail --location --silent --show-error --max-time 90 "$url" --output "$archive"
+          printf '%s  %s\n' 'cf8ed8424b7a6bf28425c3464ba9f4d4c005bd0a3c424a14df612ece0e28878a' "$archive" | sha256sum --check --status
+          echo 'Blood archive SHA-256 verified.'
+          mkdir -p "$unpack"
+          tar --extract --gzip --file "$archive" --directory "$unpack" --no-same-owner
+          mapfile -t binaries < <(find "$unpack" -type f -name blood -perm /111 -print)
+          [[ "${#binaries[@]}" -eq 1 ]] || { echo "Expected one executable Blood compiler, found ${#binaries[@]}"; exit 1; }
+          BLOOD_BIN="${binaries[0]}" node scripts/check-blood-examples.mjs
       - name: Check release version and changelog
         if: env.RELEASE_REF != ''
         shell: bash
@@ -88,6 +105,9 @@ jobs:
           --test-reporter-destination=stdout --test-reporter-destination=stderr tests/orchestrations
       - name: Check workflow golden traces
         run: node scripts/workflow-trace.mjs
+      - name: Test code-audit
+        if: ${{ !cancelled() }}
+        run: node --test "tests/code-audit/**/*.test.mjs"
       - name: Validate changelog fragments
         run: node scripts/changelog-assemble.mjs --version 0.0.0 --dry-run
       - name: Test request queue splitting
@@ -108,10 +128,14 @@ jobs:
         run: node --test tests/swarm-train
       - name: Test pursue replays
         run: node tests/pursue/index.js
+  hardware-trace:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
   tools-pin:
     # The copied tools equal the tag of Imperium-Tools that scripts/imperium-tools.lock.json names. Fails closed.
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -121,6 +145,10 @@ jobs:
           node-version: 24
       - name: Compare the copy with its tag
         run: node scripts/tools-sync.mjs --verify
+      - name: Check the embedded Tools repository
+        run: node scripts/check-tools-repo.mjs
+      - name: Test embedded Tools repository contracts
+        run: node --test "tests/imperium-tools/**/*.test.mjs"
       # A pull request can change the checker, so the base branch's checker compares too, once it has one.
       - name: Compare again with the checker of the base branch
         if: github.event_name == 'pull_request'
@@ -133,6 +161,13 @@ jobs:
             git show FETCH_HEAD:scripts/tools-sync.mjs > "$RUNNER_TEMP/tools-sync.mjs"
             node "$RUNNER_TEMP/tools-sync.mjs" --verify --root "$GITHUB_WORKSPACE"
           fi
+  tools:
+    needs: scope
+    uses: ./.github/workflows/tools.yml
+    permissions:
+      contents: read
+    with:
+      scope: ${{ needs.scope.outputs.scope }}
   xhost:
     # DCT-XHOST: the Claude-surface snapshot and the host registry. The build and verify steps are the generated.lock sync check.
     needs: scope
@@ -202,7 +237,7 @@ jobs:
         run: node scripts/hosts/host-build.mjs --build --out dist/hosts
       - name: Compare exact host package paths
         if: runner.os == 'Linux'
-        run: node .github/release-inventory.mjs .release-inventory-reference/dist/hosts dist/hosts
+        run: node .github/release-inventory.mjs .release-inventory-reference/dist/hosts dist/hosts --plugins .
       - name: Record candidate package inventory and dry runs
         if: env.RELEASE_REF != '' && matrix.os == 'ubuntu-latest'
         shell: bash
@@ -265,7 +300,7 @@ jobs:
         run: node .github/ratio-parity.mjs --verify "$RUNNER_TEMP/ratio-bin/ratio"
   gate:
     # The one check that says the run is complete: it fails when a job that should have run did not succeed.
-    needs: [scope, docs, tools-pin, xhost, ratio]
+    needs: [scope, docs, hardware-trace, tools-pin, tools, xhost, ratio]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

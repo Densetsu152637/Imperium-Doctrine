@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -18,6 +18,7 @@ import { install } from '../../../scripts/hosts/lib/install.mjs';
 import { buildPackage, verifyLock } from '../../../scripts/hosts/lib/pack.mjs';
 import { loadRegistry } from '../../../scripts/hosts/lib/registry.mjs';
 import { fixtureBatch, PRIVATE } from '../../pursue/replay/ledger-seed.mjs';
+import { request as workflowRequest } from '../../../scripts/workflows/profiles.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const root = join(HERE, '../../..');
@@ -62,6 +63,29 @@ test('one agent file per Doctrine agent, documented keys only, no model or effor
     assert.ok(!t.developer_instructions.startsWith('---'), `${a} keeps its frontmatter`);
   }
   assert.deepEqual(verifyLock(dir), []);
+});
+
+
+test('the workflow adapter gives only the exact orchestrator profile coordinator framing', async () => {
+  const root = join(work, 'workflow-profiles');
+  mkdirSync(join(root, 'agents'), { recursive: true });
+  writeFileSync(join(root, 'agents/orchestrator.md'), '---\nname: orchestrator\ndescription: coordinator\ntier: specialist\n---\nRole: orchestrator.');
+  writeFileSync(join(root, 'agents/implementer.md'), '---\nname: implementer\ndescription: worker\ntier: specialist\n---\nRole: leaf.');
+  const config = { root, choices: { specialist: { model: 'sonnet', effort: 'medium' } } };
+  const options = { schema: {}, effort: 'medium' };
+  const orchestrator = await workflowRequest(config, 'coordinate this batch', { ...options, agentType: 'doctrine:orchestrator' });
+  const leaf = await workflowRequest(config, 'implement this task', { ...options, agentType: 'doctrine:implementer' });
+  assert.match(orchestrator.prompt, /^Act as an orchestrator/);
+  assert.match(leaf.prompt, /^Act as a leaf/);
+});
+test('the orchestrator is generated exactly once and leaves retain their role', () => {
+  const { dir } = buildPackage(codex, { root, out: join(work, 'orchestrator') });
+  const agents = readdirSync(join(root, 'agents')).filter((f) => f === 'orchestrator.md');
+  assert.equal(agents.length, 1);
+  const orchestrator = parseToml(readFileSync(join(dir, '.codex/agents/doctrine-orchestrator.toml'), 'utf8'));
+  assert.match(orchestrator.developer_instructions, /Role: orchestrator\./);
+  const implementer = parseToml(readFileSync(join(dir, '.codex/agents/doctrine-implementer.toml'), 'utf8'));
+  assert.match(implementer.developer_instructions, /Role: leaf\./);
 });
 
 test('an override file pins model and effort for the agents of that tier only', () => {

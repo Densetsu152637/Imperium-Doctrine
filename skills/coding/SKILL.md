@@ -20,6 +20,7 @@ Role: shared. Lane: core. Load when: changing code or code-adjacent artifacts, o
 - Load the [maintainability guide](maintainability.md) (file, function and complexity limits, how to split, change hygiene, review) and the [design and readability guide](design.md) (decoupling, dispatch, readability, documentation) when creating files or modules, adding substantial code, or reviewing code. A change that touches a file over its size review trigger splits that file under the trigger in the same pull request; put a new responsibility in a new module.
 - Load [UI design](ui-design.md) when designing, building or reviewing a user interface (app, website, component or theme); a UI change also updates its [user journeys](../user-journeys/SKILL.md).
 - Load [writing](writing.md) when the deliverable is documentation, a specification or a report, and [onboarding](onboarding.md) for first work in an unfamiliar repository.
+- For focused repository code search, use the [Imperium-Tools code-search skill](../../plugins/imperium-tools/skills/code-search/SKILL.md) when explicitly invoked, then inspect the matched source in context. Search results are discovery aids, not validation or authority to expand scope.
 
 ## Documentation alignment
 

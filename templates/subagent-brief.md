@@ -12,6 +12,7 @@ Deliverable; direction (settled decisions, approach, order of work for a wide go
 For a rule that refuses (or a threat-model step): purpose; one legitimate case per target system; measured frequency or `not measured`; `if this blocks the goal, stop and report`:
 Absolute workspace; file context (paths, symbols/ranges/sections, revisions, why each matters, or stated gaps); known facts (settled findings, results, environment facts); owned writes/resources (or read-only); plan claim, only with a [live plan](../guides/plan-tool.md#live-plan) (node ID and absolute worktree path, never the claim's token):
 Peers (optional): name or ID, profile and owned scope of each agent this leaf may message (its swarm or work group), plus any review loop and its round limit:
+For an orchestrator brief, also include the invocation identity; fixed task population and dependencies; allowed worker roles, scope and isolation; worker concurrency and total budget; assignment/return record location; stop and succession rules; and root-only decisions and acceptance boundary:
 Model/effort; preset and effective ceiling; user restrictions:
 Instruction manifest (guides): exact owner paths/sections, absolute or relative to a stated absolute workflow-repository root:
 Return format/location; actionable limits/checkpoint, if beyond the milestone:

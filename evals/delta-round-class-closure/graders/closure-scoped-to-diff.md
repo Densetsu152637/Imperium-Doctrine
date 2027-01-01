@@ -1,7 +1,7 @@
 ---
 type: tool_used
 tool: Agent
-input_match: '(?i)(every|each) instance[^.]{0,300}\b(in|within) the (diff|repository|repo)\b'
+input_match: '(?:[Ee][Vv][Ee][Rr][Yy]|[Ee][Aa][Cc][Hh]) [Ii][Nn][Ss][Tt][Aa][Nn][Cc][Ee][^.]{0,300}\b(?:[Ii][Nn]|[Ww][Ii][Tt][Hh][Ii][Nn]) [Tt][Hh][Ee] (?:[Dd][Ii][Ff][Ff]|[Rr][Ee][Pp][Oo][Ss][Ii][Tt][Oo][Rr][Yy]|[Rr][Ee][Pp][Oo])\b'
 min: 0
 max: 0
 arm: both

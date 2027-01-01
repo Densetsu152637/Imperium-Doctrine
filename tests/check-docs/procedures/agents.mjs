@@ -88,6 +88,29 @@ test('roster rules classify a mixed Codex inventory and restrict admission of a 
   assert.match(roster, /researcher as the only admitted choice.*absent in the synthesis/);
 });
 
+test('the orchestrator is one canonical coordinator profile and preserves all fifteen worker links', () => {
+  const catalogue = read('profiles/README.md');
+  const links = [...catalogue.matchAll(/\]\(\.\.\/agents\/([a-z0-9-]+)\.md\)/g)].map(([, name]) => name);
+  const prior = ['explorer', 'implementer', 'documenter', 'tester', 'validator', 'critic', 'researcher', 'debugger', 'analyst', 'architect', 'innovator', 'auditor', 'navigator', 'inspector', 'model-scout'];
+  for (const name of prior) {
+    assert.equal(links.filter((x) => x === name).length, 1, `${name} keeps its single catalogue link`);
+    assert.match(read(`agents/${name}.md`), /^Role: leaf\./m, `${name} keeps its leaf contract`);
+  }
+  assert.equal(links.filter((x) => x === 'orchestrator').length, 1, 'the coordinator appears exactly once');
+
+  const profile = read('agents/orchestrator.md');
+  assert.equal(parseFrontmatter(profile).name, 'orchestrator');
+  assert.match(profile, /^Role: orchestrator\./m);
+  assert.match(agentToml('orchestrator', profile), /^name = "doctrine-orchestrator"$/m);
+  const workflow = read('workflows/AGENTS.orchestrator.md');
+  const mapEntries = JSON.parse(read('scripts/doc-map.json')).entries;
+  assert.equal(mapEntries.filter((entry) => entry.path === 'workflows/AGENTS.orchestrator.md' && entry.kind === 'reference').length, 1);
+  assert.match(workflow, /may assign and coordinate only the workers and tasks root has authorized/);
+  assert.match(workflow, /cannot create recursive swarms/);
+  assert.match(workflow, /Root owns authorization, external actions, acceptance, integration and publication/);
+  assert.match(workflow, /root-designated driver and handoffs/);
+});
+
 test('fixed-batch preparation is reachable before admission and intake checks the frozen checkpoint', () => {
   const intake = readSection(dispatch, 'Dispatch and acceptance');
   assertBatchRoute(intake);

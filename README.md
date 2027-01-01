@@ -28,6 +28,38 @@ Install the `doctrine` plugin, which ships the enforcement hooks (git guards, le
 
 Or from a shell: `claude plugin marketplace add Densetsu152637/Imperium-Doctrine`, then `claude plugin install doctrine@imperium-doctrine`. Run `claude plugin update doctrine` after pulling so the installed copy matches your checkout.
 
+### Imperium Tools and CAS
+
+The same Doctrine marketplace lists two separate plugins: `imperium-tools` (twelve command skills) and `imperium-cas` (the exact-calculation command skill). Install only the plugin you need. These plugins add discoverable instructions and packaged command-line tools; they do not add hooks or background work. A skill can guide an explicit command, but its presence does not authorize writes, network access, setup, publication, or other side effects.
+
+For Claude Code, register the Doctrine marketplace once, then install either or both plugins by their marketplace-qualified names:
+
+```text
+claude plugin marketplace add Densetsu152637/Imperium-Doctrine
+claude plugin install imperium-tools@imperium-doctrine
+claude plugin install imperium-cas@imperium-doctrine
+```
+
+To refresh a Claude installation after updating the marketplace checkout, update the named plugin explicitly:
+
+```text
+claude plugin update imperium-tools
+claude plugin update imperium-cas
+```
+
+For OpenAI Codex, use the `imperium-doctrine` catalog in the Doctrine checkout. The repository catalog entries are local paths relative to that checkout. Set `$repo` to the absolute path of your trusted clone, then use the Codex marketplace commands:
+
+```powershell
+$repo = 'D:\Git Repositories\Imperium-Doctrine'
+codex plugin marketplace add $repo
+codex plugin add imperium-tools@imperium-doctrine
+codex plugin add imperium-cas@imperium-doctrine
+```
+
+These examples follow the current marketplace manifests; live installation commands were not exercised while writing this guide.
+
+Use the host’s plugin list to confirm which entries are installed and the host’s skill list to confirm discovery. A listed skill confirms discovery only; it does not demonstrate a model session or authorize a command. Review the skill’s command, inputs, expected output, preconditions, recovery steps and limits before using it. See [the dedicated Tools skills](plugins/imperium-tools/skills/) and the separate [CAS skill](plugins/imperium-cas/skills/cas/SKILL.md). Host package identity, supported entry points and permission boundaries are described in [host adapters](hosts/README.md).
+
 ### Other hosts (Codex, Antigravity, generic)
 
 Claude Code installs are unchanged. For OpenAI Codex, follow the [local marketplace installation guide](hosts/codex.md#local-plugin-installation). Registration and installation were exercised with Codex CLI 0.179.0-alpha.5.1; app-server inspection of that build found 24 plugin skill paths and two hooks; the package now generates more. This checks discovery. It does not exercise a model session. Review hook sources and grant trust in the Codex CLI manually. Google Antigravity and generic host packages are also offline-built and have no live validation.
@@ -73,6 +105,7 @@ The top-level root can use one conversational personality. Select it with the `p
 - [`agents/`](agents): the plugin agents, one per assignment profile (explorer, implementer, tester, documenter, critic, and the domain profiles), dispatched as `doctrine:<profile>`; each body is the profile and each domain profile preloads its skill.
 - [`profiles/`](profiles/README.md): the profile catalogue root uses to choose an agent; the old profile files are stubs that point to `agents/`.
 - [`skills/`](skills): the procedure skills, loaded with the Skill tool on trigger: the domain workflows, operations, coding standards with conventions, per-language guides, a performance review guide, maintainability and design guides, pattern guides, writing and onboarding (`doctrine:coding`), Git usage, environment configuration, CI and shared hardware (including build output), containers, GitHub Actions, worktrees, and the root-only skills.
+- [`plugins/imperium-tools/skills/`](plugins/imperium-tools/skills/): twelve separate skills for the bundled Tools commands, each with a host-neutral installed-plugin-root fallback when `CLAUDE_PLUGIN_ROOT` is unavailable. [`plugins/imperium-cas/skills/cas/`](plugins/imperium-cas/skills/cas/SKILL.md) is the separate exact-calculation skill.
 - [`guides/`](guides/README.md): shared guidance that stays a file (validation, host adapters), reached through the two indexes above; the guides that moved into skills keep stubs at their old paths.
 - [`personalities/`](personalities/README.md): selectable root conversation personalities: selection rules, [voice strength](personalities/voice.md) and the [catalogue](personalities/catalogue.md).
 - [`local-paths/`](local-paths/README.md): gitignored per-user machine paths the workflow resolves, such as the worktree location or plan tier.
@@ -83,7 +116,7 @@ The top-level root can use one conversational personality. Select it with the `p
 
 ## Changelog
 
-See [CHANGELOG-0.25.md](CHANGELOG-0.25.md) for the 0.25.1 release and [CHANGELOG-0.24.md](CHANGELOG-0.24.md) for earlier releases. The eight [Ratio workflow adapters](orchestrations/README.md#ratio-packages) are experimental. CI compares traces for all eight; live integration with the Imperium pack loader remains unverified.
+See [CHANGELOG-0.25.md](CHANGELOG-0.25.md) for the 0.25.2 release and [CHANGELOG-0.24.md](CHANGELOG-0.24.md) for earlier releases. CI compares the traces of the seven experimental [Ratio workflow adapters](orchestrations/README.md#ratio-packages) with their JavaScript counterparts. `wf_support` is a shared library. Live integration with the Imperium pack loader remains unverified.
 
 ## Licence
 

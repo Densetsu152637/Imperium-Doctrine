@@ -62,7 +62,7 @@ test('the shipped agents never default to frontier or opus', () => {
 
 test('the economy agents are the haiku ones; the specialist agents are the sonnet ones', () => {
   const economy = ['explorer', 'validator', 'documenter', 'inspector', 'navigator', 'tester', 'model-scout'];
-  const specialist = ['implementer', 'critic', 'debugger', 'researcher', 'analyst', 'architect', 'auditor', 'innovator'];
+  const specialist = ['implementer', 'critic', 'debugger', 'researcher', 'analyst', 'architect', 'auditor', 'innovator', 'orchestrator'];
   // Each line is checked on its own, so the order of tier and model in the frontmatter does not matter.
   for (const f of economy) {
     const text = readFileSync(join(root, 'agents', `${f}.md`), 'utf8');

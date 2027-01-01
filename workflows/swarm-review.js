@@ -3,6 +3,7 @@ export const meta = {
   description: 'Doctrine swarm review: partition repos by reading budget, critics per partition and auditors on security boundaries, two-lens verification, completeness critic, PR-sized fix nodes',
   whenToUse: 'A whole-repo or multi-repo code review or audit too large for one reviewer; pass partitions or let a scout compute them.',
   phases: [
+    { title: 'Coordinate', detail: 'root-authorized coordinator assigns available work and closes the invocation' },
     { title: 'Scout', detail: 'one explorer per repo without given partitions: size the code and cut partitions by reading budget' },
     { title: 'Review', detail: 'one critic per partition; an auditor too on security boundaries' },
     { title: 'Verify', detail: 'two independent lenses per partition batch; arbiter on disagreement' },
@@ -59,6 +60,49 @@ const ECON = { model: TIERS.economy, effort: 'low' }
 const SPEC = { model: TIERS.specialist, effort: 'medium' }
 const FRONT = { model: TIERS.frontier, effort: 'high' }
 
+const COORDINATION = { type: 'object', properties: {
+  decision: { type: 'string', enum: ['assign', 'complete', 'block'] },
+  assignments: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, order: { type: 'integer' } }, required: ['id', 'order'] } },
+  summary: { type: 'string' },
+}, required: ['decision', 'assignments', 'summary'] }
+let coordinatorStarted = false
+let planning = Promise.resolve()
+let workSerial = 0
+async function coordinatedWave(tasks) {
+  if (!tasks.length) return []
+  const pending = new Map(tasks.map((task) => [task.id, task]))
+  const values = new Map()
+  while (pending.size) {
+    const candidates = [...pending.values()].map(({ id, prompt, options }) => ({ id, label: options.label, role: options.agentType, phase: options.phase, brief: prompt, isolation: options.isolation }))
+    const plan = planning.then(async () => {
+      const response = await agent(
+        `Coordinate this swarm review. Repositories: ${JSON.stringify(listedRepos)}. Tier: ${TIER}; partition reading budget: ${BUDGET}. Extra rules: ${input.rules || ''}. Assign only declared available review work; do not invent tasks, widen permissions or start nested swarms. Report blockers. Candidates:\n${JSON.stringify(candidates)}`,
+        { label: coordinatorStarted ? 'orchestrator:continue' : 'orchestrator:plan', phase: 'Coordinate', schema: COORDINATION, model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:orchestrator', coordination: { event: coordinatorStarted ? 'continue' : 'plan', candidates } }
+      )
+      coordinatorStarted = true
+      if (!response || !Array.isArray(response.assignments)) throw new Error('Coordinator returned a malformed plan')
+      if (response.decision === 'block') throw new Error(`Coordinator blocked swarm-review: ${response.summary}`)
+      if (response.decision !== 'assign' || !response.assignments.length) throw new Error('Coordinator did not assign available swarm-review work')
+      const ids = new Set(candidates.map((candidate) => candidate.id))
+      const assigned = [...response.assignments].sort((a, b) => a.order - b.order)
+      if (assigned.some((item, index) => !ids.has(item.id) || item.order !== index) || new Set(assigned.map((item) => item.id)).size !== assigned.length) throw new Error('Coordinator returned invalid assignments')
+      return assigned.map((item) => pending.get(item.id))
+    })
+    planning = plan.then(() => undefined, () => undefined)
+    const assigned = await plan
+    const results = await parallel(assigned.map((task) => () => agent(task.prompt, { ...task.options, model: task.options.model, coordination: { event: 'work', id: task.id } })))
+    assigned.forEach((task, index) => { values.set(task.id, results[index]); pending.delete(task.id) })
+  }
+  return tasks.map((task) => values.get(task.id))
+}
+const coordinatedAgent = (prompt, options) => coordinatedWave([{ id: `${++workSerial}:${options.label}`, prompt, options }]).then(([value]) => value)
+async function closeCoordination() {
+  const response = await planning.then(() => agent('Review all outcomes and close this invocation as complete, or report a blocker. No work remains.', {
+    label: 'orchestrator:continue', phase: 'Coordinate', schema: COORDINATION, model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:orchestrator', coordination: { event: 'continue', candidates: [] },
+  }))
+  if (!response || response.decision !== 'complete' || response.assignments.length) throw new Error('Coordinator did not complete swarm-review cleanly')
+}
+
 const input = typeof args === 'string' ? { repos: [args] } : Array.isArray(args) ? { repos: args } : (args || {})
 const listedRepos = (input.repos || []).map((r, i) => (typeof r === 'string' ? { name: r.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || `repo-${i + 1}`, root: r } : r))
 // Names are compared without case. Repositories that share one are named by their checkout, so that neither gets the
@@ -72,7 +116,7 @@ const unplaced = placed.filter((p) => !fits(p)).map((p) => `${p.id}: repo "${p.r
 const TIER = input.tier || 2
 const BUDGET = input.budget || 6000
 const known = (input.known || []).length ? ` Known in-flight defects (mark "known", do not report as new): ${input.known.join('; ')}.` : ''
-const RULES = `Read-only: do not edit files, commit, push or merge.${input.noBuilds === false ? ' Builds, tests and local-model runs take a hardware lock lease (CPU, RAM, disk; GPU and VRAM for local models), queue on refusal and never bypass it.' : ' Do not run builds or test suites (the machine may be CPU-bound); read, grep and reason.'} Every finding needs path:line, a decisive excerpt or reasoning, the real impact and the smallest fix. No style nitpicks.${known}${input.rules ? ` ${input.rules}` : ''}`
+const RULES = `Read-only: do not edit files or commit. Do not push any branch. Do not merge a pull request or push a merge to any remote branch. Do not manually rerun or trigger CI jobs.${input.noBuilds === false ? ' Builds, tests and local-model runs take a hardware lock lease (CPU, RAM, disk; GPU and VRAM for local models), queue on refusal and never bypass it.' : ' Do not run builds or test suites (the machine may be CPU-bound); read, grep and reason.'} Every finding needs path:line, a decisive excerpt or reasoning, the real impact and the smallest fix. No style nitpicks.${known}${input.rules ? ` ${input.rules}` : ''}`
 
 const SEV = ['critical', 'high', 'medium', 'low']
 const FINDING = {
@@ -124,34 +168,36 @@ const NODES = {
   required: ['summary', 'nodes'],
 }
 
-const scout = (repo) => agent(
+const scout = (repo) => coordinatedAgent(
   `Scout for a swarm review of ${repo.name} at ${repo.root}${repo.ref ? ` @ ${repo.ref}` : ''} (read-only). Size the reviewable code (source, tests, specs; skip vendored, generated and lock files) and cut it into partitions of about ${BUDGET} lines each, one reviewer's reading budget, along module boundaries so each partition is coherent. Mark sec=true for partitions that hold a security boundary (untrusted input, auth, permissions, sandbox, IPC or network surface, secrets, process spawning). Ids are ${repo.name}-01, -02, ... List anything you skipped and why. ${RULES}`,
   { label: `scout:${repo.name}`, phase: 'Scout', schema: replySchema(PARTS, 'Scout'), model: ECON.model, effort: ECON.effort, agentType: 'doctrine:explorer' }
 )
 
-const review = (u) => agent(
+const review = (u) => coordinatedAgent(
   `Swarm review, partition ${u.id} of ${u.repo}. Checkout: ${u.root}. Scope: ${u.scope}.
 Review every file in scope for defects that matter: security, correctness, concurrency (deadlocks, races, cancellation), data loss, reliability (swallowed errors, missing timeouts), resource leaks, tests that do not test what they claim, stale docs and paradigm violations. ${RULES}
 Prefix finding ids with ${u.id}-. Report honest coverage: what you read and what you skipped.`,
   { label: `review:${u.id}`, phase: 'Review', schema: replySchema(REVIEW, 'Review'), model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:critic' }
 )
 
-const audit = (u) => agent(
+const audit = (u) => coordinatedAgent(
   `Swarm review, SECURITY pass on partition ${u.id} of ${u.repo}. Checkout: ${u.root}. Scope: ${u.scope}.
 Enumerate the trust boundaries in scope, then hunt for authority widening, fail-open paths, injection (shell, path, prompt-to-tool), TOCTOU, symlink escapes, unbounded resource use a peer can trigger, unsafe defaults and secret handling. Think like an attacker who controls model output, repository content or a remote peer. ${RULES}
 Prefix ids with ${u.id}-S.`,
   { label: `audit:${u.id}`, phase: 'Review', schema: replySchema(REVIEW, 'Review'), model: FRONT.model, effort: FRONT.effort, agentType: 'doctrine:auditor' }
 )
 
-const verify = (u, findings, lens) => agent(
+const verify = (u, findings, lens) => coordinatedAgent(
   `Independent verifier (${lens} lens) for partition ${u.id} of ${u.repo}, checkout ${u.root} (read-only). For EACH finding, open the cited code and try to REFUTE it under the ${lens} lens: does the code really do this, is the impact real and reachable, is it handled elsewhere, is it a known in-flight defect? Default real=false when the evidence does not hold. Give a corrected severity.
+${RULES}
 Findings:
 ${JSON.stringify(findings, null, 1)}`,
   { label: `verify-${lens.split(' ')[0]}:${u.id}`, phase: 'Verify', schema: replySchema(VERDICTS, 'Votes'), model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:critic' }
 )
 
-const arbitrate = (u, disputed) => agent(
+const arbitrate = (u, disputed) => coordinatedAgent(
   `Arbiter for disputed findings in ${u.id} of ${u.repo} (checkout ${u.root}, read-only). Two verifiers disagreed. For each, read the code and both reasons, then decide real or not, with severity.
+${RULES}
 ${JSON.stringify(disputed, null, 1)}`,
   { label: `arbiter:${u.id}`, phase: 'Verify', schema: replySchema(VERDICTS, 'Votes'), model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:critic' }
 )
@@ -210,7 +256,7 @@ const completeRepo = async (repo, parts) => {
   const found = []
   const ROUNDS = TIER >= 3 ? 3 : 1
   for (let round = 1; round <= ROUNDS; round++) {
-    const extra = await agent(
+    const extra = await coordinatedAgent(
       `Completeness critic (round ${round}) for the swarm review of ${repo.name} (checkout ${repo.root}, read-only). The partitions below were reviewed in isolation. Find what they structurally could not see: defects in cross-partition interactions (protocol vs client, API vs consumers, config vs readers, spec vs implementation), areas their coverage notes admit skipping, and gaps between the confirmed findings. Do not repeat confirmed findings. ${RULES}
 Prefix ids with ${repo.name}-X${round}.
 Coverage:
@@ -241,11 +287,12 @@ if (TIER <= 1) {
   const parts = units.map((u, k) => ({ id: u.id, repo: u.repo, coverage: res[k]?.coverage || 'review agent failed', raw: (res[k]?.findings || []).length, confirmed: (res[k]?.findings || []).map((f) => ({ ...f, verify: 'unverified (tier 1)' })) }))
   const findings = parts.flatMap((p) => p.confirmed.map((f) => ({ ...f, repo: p.repo })))
   phase('Synthesize')
-  const synthesis = findings.length ? await agent(
-    `Group these unverified swarm-review findings into fix nodes (one node = one PR, sized as a minor set, a few medium fixes or one large fix, with boolean acceptance checks); mark each finding's node and keep severities. Write no files; do not edit code, commit, push or merge.
+  const synthesis = findings.length ? await coordinatedAgent(
+    `Group these unverified swarm-review findings into fix nodes (one node = one PR, sized as a minor set, a few medium fixes or one large fix, with boolean acceptance checks); mark each finding's node and keep severities. Write no files; do not edit code, commit or push, merge any remote branch or pull request, or manually rerun or trigger CI jobs.
 ${JSON.stringify(findings, null, 1)}`,
     { label: 'synthesize', phase: 'Synthesize', schema: replySchema(NODES, 'Synthesis'), model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:architect' }
   ) : null
+  await closeCoordination()
   return {
     coverage: { partitions: all.length, reviewed: parts.filter((p, k) => res[k]).length, failed: units.filter((u, k) => !res[k]).map((u) => u.id), skipped: [...unplaced, ...dropped.map((d) => `${d}: tier-1 cap`)] },
     perPartition: parts.map((p) => ({ id: p.id, repo: p.repo, coverage: p.coverage, raw: p.raw, confirmed: p.confirmed.length })),
@@ -286,17 +333,18 @@ const findings = [
 ]
 log(`Confirmed ${findings.length} findings across ${parts.length} partitions (+ completeness)`)
 
-const synthesis = findings.length ? await agent(
+const synthesis = findings.length ? await coordinatedAgent(
   `Synthesize swarm-review results for ${repos.map((r) => `${r.name} (${r.root}${r.ref ? ` @ ${r.ref}` : ''})`).join(', ')}.
 1. Deduplicate findings that are the same defect.
 2. Group them into fix nodes (one node = one PR: one implementer, one critic gate, boolean acceptance checks verifiable in CI; each node is a minor set of related fixes, a few medium fixes or one large fix, so collate small same-area fixes into one minor-set node and never make one node per finding; security-relevant marked). Order critical and high security first.
 ${input.report ? `3. Write the full report (every confirmed finding with location, evidence, fix and its node) as Markdown to ${input.report}; write nothing else.` : '3. Write no files.'}
-Do not edit code, commit, push or merge.
+Do not edit code, commit or push, merge any remote branch or pull request, or manually rerun or trigger CI jobs.
 Findings:
 ${JSON.stringify(findings, null, 1)}`,
   { label: 'synthesize', phase: 'Synthesize', schema: replySchema(NODES, 'Synthesis'), model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:architect' }
 ) : null
 
+await closeCoordination()
 return {
   coverage: { partitions: allUnits.length, reviewed: parts.length, failed, skipped: [...unplaced, ...skipped] },
   perPartition: parts.map((p) => ({ id: p.id, repo: p.repo, coverage: p.coverage, raw: p.raw, confirmed: p.confirmed.length })),

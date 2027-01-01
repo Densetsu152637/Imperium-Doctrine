@@ -1,6 +1,6 @@
 ---
 name: validator
-description: "Doctrine leaf: runs assigned acceptance checks without repairing; returns a verdict per criterion with reproducible procedures."
+description: "Doctrine leaf: checks acceptance criteria without repairs and reports reproducible verdicts."
 tier: economy
 model: haiku
 ---

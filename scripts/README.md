@@ -2,15 +2,15 @@
 
 Plain Node (24 or later), no dependencies. Hook scripts are described in [hooks](../hooks/README.md); the git guard lets a subagent push only its own feature branch and open a draft PR (rules `leaf-push` and `leaf-pr`).
 
-A new script changes the host packages, so its affected parts include the release inventory: `node .github/release-inventory.mjs <v0.16.0 packages> <candidate packages>`, both built with `node scripts/hosts/host-build.mjs --build --out <dir>` (the reference commit is in `.github/workflows/docs.yml`), then `node --test tests/xhost/release-inventory.test.mjs`.
+A new script changes the host packages, so its affected parts include the release inventory: `node .github/release-inventory.mjs <reviewed-packages> <candidate-packages> --plugins .`. Build both host roots with `node scripts/hosts/host-build.mjs --build --out <dir>` (the reference commit is in `.github/workflows/docs.yml`), then run `node --test tests/xhost/release-inventory.test.mjs`. The `--plugins .` option separately checks the checked-in `plugins/imperium-tools` and `plugins/imperium-cas` payload paths.
 
 ## check-docs
 
-`node scripts/check-docs.mjs` checks links, anchors, role lines, skill frontmatter, size budgets, eval coverage of skills and private data in the failure catalog; CI runs it on pull requests and on pushes to `train/**`. Its tests: `node --test tests/check-docs`. Rule 17 holds the swarm trigger lexicon (`orchestrations/triggers.json`) to the Opt-in and Intensity ladder sections of `skills/swarm/SKILL.md`: the comparison and the tier arithmetic live in `scripts/swarm-lexicon.mjs`, and `tests/check-docs/swarm-lexicon.mjs` covers the schema, each rung and the failure paths. They include a row-keyed snapshot of the always-loaded files' routes (`tests/startup-routes.json`: each index row's trigger and Load targets, each prose bullet's links), so dropping, retargeting or rewording a trigger fails; after a deliberate change, regenerate it with `UPDATE_ROUTES=1 node --test tests/check-docs/routes.mjs` and record reworded triggers in `tests/startup-routes-mapping.md`.
+`node scripts/check-docs.mjs` checks links, anchors, roles, frontmatter, size budgets, skill eval coverage and private data; CI runs it on PRs and `train/**` pushes. Tests: `node --test tests/check-docs`. Rule 17 checks `orchestrations/triggers.json` against the swarm opt-in and intensity sections; `scripts/swarm-lexicon.mjs` owns comparison and tier arithmetic. The startup route snapshot pins always-loaded triggers and links; update deliberately with `UPDATE_ROUTES=1 node --test tests/check-docs/routes.mjs` and record reworded triggers in `tests/startup-routes-mapping.md`.
 
 ### Lanes (rules 14 and 15)
 
-Doctrine text is split into lanes: `core` (host-neutral), `claude` (the Claude Code adapter and its mechanics) and `imperium` (the Imperium adapter). The tag goes on the Role line, after the role word: `Role: leaf. Lane: core. Load when: ...`. It is optional for now. Tooling reads the role word first, so a tagged line gates exactly as an untagged one. A file without a tag takes the lane of its path (`CONFIG.lanes.pathDefaults`: the content directories are core, `CLAUDE.md`, `commands/`, `hooks/`, `scripts/` and `.claude-plugin/` are claude); files on no listed path are not lane-checked. A section whose heading ends in `(Claude lane)` or `(Imperium lane)` is host-lane text to the next heading of the same or higher level. These are rules 11 and 12 of the lanes design; the checker already used those numbers.
+Doctrine has `core` (host-neutral), `claude` and `imperium` lanes. A tag follows the role word, e.g. `Role: leaf. Lane: core. Load when: ...`; it is optional. Tooling reads the role first. Untagged files use path defaults; unlisted paths are not checked. `(Claude lane)` and `(Imperium lane)` headings scope through the next heading of equal or higher level.
 
 - Rule 14, lane purity: core text must not name a host token (`CONFIG.lanes.hostTokens`: `subagent_type`, `SendMessage`, `mcp__` and the like), link a host-lane file or link a host-lane section, except inside a host-lane section; `CLAUDE.md` and `IMPERIUM.md` are the only host files core may link. Every violation is an error and there is no allowance list. Core Markdown links are relative to the file that holds them: a link through the pack-root placeholder `${CLAUDE_PLUGIN_ROOT}` fails as `link:pack-root`, except in `agents/`, whose bodies reach the model with no base folder of their own. The placeholder stays valid in commands a shell runs.
 - Rule 15, floor markers: each `<!-- floor: <owner path>#<anchor> <sha8> -->` line of `IMPERIUM.md` must hold the first 8 hex digits of the SHA-256 of the normalised owner section. Inactive until `CONFIG.lanes.floorMarkersActive` is set, with the Lane B entry.
@@ -37,7 +37,7 @@ Doctrine's own CI (`.github/workflows/docs.yml`) is ready for the train: it runs
 
 ## ledger
 
-`node scripts/ledger.mjs add|set|note|close|board|next|prune` is the persistent work ledger: tasks (id, repo, kind, title, state, locators, next action and owner, blockers) shared by every session on the machine, in `${CLAUDE_PLUGIN_DATA}/ledger/`. `events.jsonl` is an append-only log (create, update, note, close; appends take a lock directory, so concurrent sessions are safe) and `board.json` the folded cache. `add <id> repo=r title=t [kind= state= owner= next= branch= worktree= pr= agents=a;b reports= blockers=x;y]`, `set <id> [--claim] key=value...`, `note <id> text`, `close <id> merged|done|dropped [text]`. `board [--repo r] [--state s] [--mine] [--all] [--json]` prints at most 40 rows and counts the rest, `--json` prints all; `next [--mine]` ranks root-owned, unblocked items: owner requests (`kind=request`), items another open item names as a blocker, then by state (ci, in-review, queued, running). The board and the session-start summary also list owner requests first, and closing one needs its evidence as text; `prune` moves items closed more than 14 days ago to `archive.jsonl`. An item stays with the session that added it until `set <id> --claim` moves it. Clearing `blockers=` makes a `blocked` or agent-owned item root's again. The session id comes from `--session`, `CLAUDE_SESSION_ID` or `CLAUDE_CODE_SESSION_ID`. Errors are messages with exit 1 (usage: 2); values that look like secrets are refused. `queue ...` works the owner's recorded requests ([request queue](../hooks/request-queue.md)). Library: `scripts/ledger/`. Its tests: `node --test tests/ledger`. The SessionStart `ledger` part injects a summary of at most 1,500 characters.
+`node scripts/ledger.mjs add|set|note|close|board|next|prune` manages machine-wide tasks in `${CLAUDE_PLUGIN_DATA}/ledger/`. `events.jsonl` is append-only and locked on writes; `board.json` is its folded cache. Commands support task creation, updates, notes, closure, filters, ranking and pruning. `queue ...` handles owner requests ([request queue](../hooks/request-queue.md)). The session id comes from `--session`, `CLAUDE_SESSION_ID` or `CLAUDE_CODE_SESSION_ID`; errors exit 1 (usage 2), and secret-like values are refused. Library: `scripts/ledger/`; tests: `node --test tests/ledger`. SessionStart injects up to 1,500 characters.
 
 ## pursue
 
@@ -53,7 +53,30 @@ Doctrine's own CI (`.github/workflows/docs.yml`) is ready for the train: it runs
 
 ## tools-sync
 
-[Check or update the Imperium-Tools pin](tools-sync/README.md).
+[Check the embedded Imperium Tools and CAS copies against their offline script mirror](tools-sync/README.md). This is a local integrity and parity check; it does not fetch or update either plugin. Plugin changes enter through reviewed Doctrine changes that update the embedded source and its locks.
+
+## Imperium Tools skills
+
+The `imperium-tools` plugin contains one discoverable skill for each top-level user command. Read the matching skill before invoking its command; it documents the trigger, inputs, output, preconditions, recovery and limits. Skill discovery does not grant permission to perform the command. These skills are marked for explicit invocation so the model does not run their commands solely because a request mentions the topic.
+
+In each skill, `<plugin-root>` means `CLAUDE_PLUGIN_ROOT` when the host provides it. Otherwise resolve it to the parent of the parent of that installed skill directory; do not resolve it from the project working directory. Commands below are entry-point names relative to that root.
+
+| Skill | Entry point | Task |
+| --- | --- | --- |
+| [`changelog`](../plugins/imperium-tools/skills/changelog/SKILL.md) | `tools/changelog-assemble.mjs` | Preview or assemble release fragments. |
+| [`code-search`](../plugins/imperium-tools/skills/code-search/SKILL.md) | `tools/code-find.mjs` | Find structural code matches and callers. |
+| [`context`](../plugins/imperium-tools/skills/context/SKILL.md) | `tools/context.mjs` and `tools/context/reduce.mjs` | Index selected command output and retrieve saved excerpts. |
+| [`docs`](../plugins/imperium-tools/skills/docs/SKILL.md) | `tools/docs.mjs` | Inspect and search project documentation. |
+| [`fresh-base`](../plugins/imperium-tools/skills/fresh-base/SKILL.md) | `tools/fresh-base.mjs` | Check or preview worktree admission. |
+| [`hardware-trace`](../plugins/imperium-tools/skills/hardware-trace/SKILL.md) | `tools/hw_trace` | Capture explicitly authorized hardware data or report a supplied trace. |
+| [`merge-check`](../plugins/imperium-tools/skills/merge-check/SKILL.md) | `tools/merge-check.mjs` | Inspect merge readiness; it does not merge. |
+| [`merge-train`](../plugins/imperium-tools/skills/merge-train/SKILL.md) | `tools/merge-train.mjs` | Run a reviewed merge train when authorized, or preview it with `--dry-run`. |
+| [`plan`](../plugins/imperium-tools/skills/plan/SKILL.md) | `tools/plan.mjs` | Inspect, validate or coordinate a plan graph. |
+| [`publish-check`](../plugins/imperium-tools/skills/publish-check/SKILL.md) | `tools/publish-check.mjs` | Run a read-only pre-publication check. |
+| [`retire`](../plugins/imperium-tools/skills/retire/SKILL.md) | `tools/retire.mjs` | Preview or retire guarded worktree paths. |
+| [`usage`](../plugins/imperium-tools/skills/usage/SKILL.md) | `tools/usage-report.mjs` | Locally summarize a Claude Code root session and its leaf transcripts. |
+
+The separate [`imperium-cas` skill](../plugins/imperium-cas/skills/cas/SKILL.md) uses `tools/cas.mjs` for exact algebra and calculus. Its `setup` path requires the user's explicit agreement after showing the setup output; do not install dependencies or bypass a refusal. The skill documents its direct and file forms and its output limits.
 
 ## publish-check
 

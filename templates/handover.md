@@ -38,6 +38,7 @@ Trust these facts. Check `state.sha` with `git rev-parse HEAD` and the uncommitt
 - `researcher`: `sources` {ref, supports}, `questions`, `rejected`?.
 - `tester`: `tests` {name, state `passing | failing as expected | failing | unrun`}, `uncovered`, `run`?.
 - `validator`: `checks` {check, result `pass | fail | unrun`, how}.
+- `orchestrator`: `assigned` {task, worker, revision, attempt}, `reconciled` {task, worker, revision, attempt, outcome `complete | blocked | unverified | absent | duplicate | stale`, evidence?}, `unresolved`.
 
 ## Example
 

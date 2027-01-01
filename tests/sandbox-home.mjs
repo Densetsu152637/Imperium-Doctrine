@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+export const ORIGINAL_HOME = os.homedir();
 export const SANDBOX_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'doctrine-test-home-'));
 export const SANDBOX_DATA = path.join(SANDBOX_HOME, '.claude', 'plugins', 'data', 'doctrine-imperium-doctrine');
 

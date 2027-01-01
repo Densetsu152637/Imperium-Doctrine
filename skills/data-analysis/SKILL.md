@@ -21,6 +21,8 @@ For a recurring import interrupted during publication, use [recurring import rec
 
 ## Analysis
 
+For exact symbolic calculations or equality checks, use the [Imperium CAS skill](../../plugins/imperium-cas/skills/cas/SKILL.md) rather than deriving the result by hand. Treat refusal, unsupported inputs or an unknown result as unresolved; do not work around the tool's input boundary.
+
 1. Build a reproducible transformation path from inputs to results. Record filters, exclusions, imputations, join cardinality, aggregation level, and manual changes. Never silently treat missing values as zero or discard inconvenient observations.
 2. Report effect sizes, denominators, units, and uncertainty. Label assumptions needed for causal interpretation.
 3. For predictive work, choose evaluation splits appropriate to time, entities, and deployment; keep preprocessing and tuning from leaking evaluation information; compare against a meaningful baseline. For training or fine-tuning runs, also load [ML experiments](ml-experiments.md).

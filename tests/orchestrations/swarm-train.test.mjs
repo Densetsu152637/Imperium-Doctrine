@@ -1066,7 +1066,10 @@ test('refusals happen before any agent starts', async () => {
 test('every writer prompt holds the no-push and strictness rules; every agent has a model; builders are Sonnet at medium', async () => {
   const { calls } = await run({ nodes: many(3) }, { agents: (_, { label }) => (label === 'critic:n1' ? { findings: [fault()], coveredAll: true } : undefined) });
   for (const call of calls) {
-    if (call.label.startsWith('build:') || call.label.startsWith('merge:')) assert.match(call.prompt, /Never push.*never delete, skip or loosen a test/s);
+    if (call.label.startsWith('build:') || call.label.startsWith('merge:')) {
+      assert.ok(call.prompt.includes('Do not push any branch.'), call.label);
+      assert.ok(call.prompt.includes('Test strictness is never suspended: never delete, skip or loosen a test, raise a limit or timeout, or widen an allow list to get green.'), call.label);
+    }
     if (!call.input) assert.ok(call.model, call.label);
     else assert.deepEqual([call.input.model, call.input.effort], ['sonnet', 'medium']);
     if (/^(critic|seam|audit|delta|verify)/.test(call.label)) assert.equal(call.model, 'sonnet', call.label);
