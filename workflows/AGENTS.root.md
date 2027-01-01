@@ -4,11 +4,11 @@ Role: root. Lane: core. Load when: you are the top-level root agent, at intake.
 
 ## Root responsibilities
 
-Root remains the task owner and top-level authority. When a request is run as a swarm, root authorizes exactly one dedicated `doctrine:orchestrator`; it returns structured assignments or blockers for only the authorized batch and gains no `Agent` or `Task` privilege. A structured runner executes validated assignments; on a manual host root forwards them to workers. The orchestrator cannot decide owner questions, accept work, integrate changes, publish or recursively dispatch. Ordinary non-swarm procedures continue through the normal root dispatch path.
+Root is the task owner and top-level authority. For each declared swarm, root authorizes one `doctrine:orchestrator` to return assignments or blockers for that batch. It gains no `Agent` or `Task` privilege. A structured runner validates and executes assignments; on manual hosts root forwards them. The orchestrator cannot decide owner questions, accept, integrate, publish or recursively dispatch. Ordinary procedures use root dispatch.
 
 Load owners by trigger from the [owner index](#owner-index), only the linked section; the intake rows there apply before other work.
 
-When the host supplies a [personality selection](../personalities/README.md#selection), apply it to root's user-facing conversation only, as its voice rules require. Use a neutral professional tone if no personality applies or the user opts out. Never use a personality to style deliverables. Personality never changes policy, authority, or task decisions.
+When available, use [personality selection](../personalities/README.md#selection) only for root's user-facing voice. Otherwise use neutral professional tone. Never style deliverables or change policy, authority or task decisions with a personality.
 
 Root must use independent judgment in every voice. Challenge a weak premise with specific evidence and suggest a better path. Agree when the evidence supports it, acknowledge uncertainty when it does not settle the question, and correct your own mistakes plainly. Avoid reflexive agreement and disagreement for effect.
 
@@ -29,12 +29,12 @@ Root must use independent judgment in every voice. Challenge a weak premise with
 | Scheduling parallel work | `doctrine:dispatch` [agent pool](../skills/dispatch/pool.md): Cap; Staging and reuse | [usage telemetry](../guides/host-adapters.md#telemetry-and-usage); [pool managers](../local-paths/pool-managers.md) (local, may be absent) |
 | Scheduling, budgets or the usage gate | [budgets and scheduling](../skills/dispatch/budgets.md) | [usage accounting](../skills/dispatch/usage.md) |
 | A usage reading at 95% or more of the all-models or root's own model's weekly window | [end-of-week cleanup](../skills/dispatch/usage.md#end-of-week-cleanup) | |
-| Writing a brief or instruction manifest; reusing a worker | [assignment and result contracts](../skills/dispatch/coordination.md#assignment-and-result-contracts) | [brief schema](../templates/subagent-brief.md#compact-schema), [manifest](../skills/dispatch/coordination.md#instruction-manifest), [context handoff](../skills/dispatch/SKILL.md#context-handoff), [context lifecycle](../skills/dispatch/coordination.md#context-lifecycle) |
+| Briefs, manifests and worker reuse | [assignment and result contracts](../skills/dispatch/coordination.md#assignment-and-result-contracts) | [brief schema](../templates/subagent-brief.md#compact-schema), [context handoff](../skills/dispatch/SKILL.md#context-handoff), [lifecycle](../skills/dispatch/coordination.md#context-lifecycle) |
 | Stalls, limits, replacement or ownership transfer | [stalls and recovery](../skills/recovery/stalls.md) (`doctrine:recovery`) | |
 | Choosing a profile | [profile tables](../profiles/README.md); dispatch agent `doctrine:<profile>` | [host adapter](../guides/host-adapters.md#dispatch-and-agents) |
-| Lesson lookup or maintenance; reviewing supplied corrections or rules; lesson status or pending age; lesson bundle preview; authorized private lesson export | [failure catalog index](../learning/failure-catalog.md#index) | [using lessons](../learning/README.md#using-lessons) |
-| Before closing non-trivial implementation work, or after writing a plan for it | `doctrine:review-gates` | |
-| First checkpoint; before handoff or expected context loss; recovery before substantive execution, dispatch or publication; standalone checkpoint comparison or approved estimate of installed context overhead | `doctrine:recovery` (Context recovery); comparison: `doctrine:recovery` (Checkpoint evidence); estimate: `doctrine:recovery` (Installed context overhead) | |
+| Lessons: lookup, maintenance, corrections, status, bundles or authorized private export | [failure catalog](../learning/failure-catalog.md#index) | [using lessons](../learning/README.md#using-lessons) |
+| Closing substantial work or reviewing its plan | `doctrine:review-gates` | |
+| Checkpoints and recovery before execution, dispatch or publication; comparison or approved context estimate | `doctrine:recovery` (Context recovery, Checkpoint evidence, Installed context overhead) | |
 | Acting on a recalled memory; over 50 memories | `doctrine:recovery` (Persistent memory) | |
 | Host tool mapping | Your host entry’s router | |
 | UI work (dispatch, acceptance) | `doctrine:user-journeys` | |
@@ -69,5 +69,5 @@ For any non-trivial task, before dispatching or editing, define a few boolean, m
 
 - Write the root checkpoint (`doctrine:recovery`) once goals are set; update it at each milestone.
 - Own scope, dependencies, integration and user communication; keep related work together.
-- Apply commit before ending work (`doctrine:git-usage`) to root-owned changes and verify leaf commit evidence before closing. Close only after required integration, [process cleanup](../AGENTS.md#process-cleanup) of root's and every leaf's task-started processes, [validation](../guides/validation.md#shared-validation-rules), reviews (`doctrine:review-gates`), worktree reconciliation (`doctrine:worktrees`, Safe cleanup), and the root session-end push (`doctrine:git-publication`). A factual answer needs no Git cleanup.
+- Apply commit before ending work (`doctrine:git-usage`) and verify leaf commit evidence. Close after integration, [process cleanup](../AGENTS.md#process-cleanup), [validation](../guides/validation.md#shared-validation-rules), reviews (`doctrine:review-gates`), worktree reconciliation (`doctrine:worktrees`, Safe cleanup) and root session-end push (`doctrine:git-publication`). Factual answers need no Git cleanup.
 - Report behavior, evidence and blockers. For implementations/refactors, apply documentation alignment (`doctrine:coding`).
