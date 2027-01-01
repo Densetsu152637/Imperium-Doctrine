@@ -1,0 +1,46 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { createCoordinator } from '../../scripts/workflows/orchestrator.mjs'
+
+const candidate = { id: 'w1', role: 'implementer', phase: 'Build', brief: 'Build one thing', agentType: 'doctrine:implementer', label: 'build' }
+const valid = async ({ request }) => ({
+  decision: request.candidates.length ? 'assign' : 'complete',
+  assignments: request.candidates.map(({ id }, order) => ({ id, order })),
+  summary: 'Recorded.',
+})
+
+test('coordinator records a complete assignment and worker outcome', async () => {
+  const history = []
+  const coordinator = createCoordinator({ invocationId: 'run-1', workflow: 'demo', call: valid, record: (item) => history.push(item) })
+  await coordinator.plan({ event: 'plan', phase: 'Build', candidates: [candidate] })
+  coordinator.claim('w1', candidate)
+  coordinator.outcome('w1', true, 'done')
+  assert.equal(coordinator.pendingCount, 0)
+  assert.deepEqual(history.map(({ event }) => event), ['plan', 'outcome'])
+})
+
+test('coordinator rejects reassignment, unoffered work and duplicate completion', async () => {
+  const coordinator = createCoordinator({ invocationId: 'run-2', workflow: 'demo', call: valid })
+  await coordinator.plan({ event: 'plan', phase: 'Build', candidates: [candidate] })
+  assert.throws(() => coordinator.claim('w2', candidate), /Unassigned/)
+  coordinator.outcome('w1', false, 'failed')
+  assert.throws(() => coordinator.outcome('w1', true, 'again'), /No active/)
+})
+
+test('malformed coordinator reply retries once; unavailable callback fails immediately', async () => {
+  let attempts = 0
+  const coordinator = createCoordinator({
+    invocationId: 'run-3', workflow: 'demo',
+    call: async ({ request }) => ++attempts === 1 ? {} : valid({ request }),
+  })
+  await coordinator.plan({ event: 'plan', phase: 'Build', candidates: [candidate] })
+  assert.equal(attempts, 2)
+
+  let unavailableAttempts = 0
+  const unavailable = createCoordinator({
+    invocationId: 'run-4', workflow: 'demo',
+    call: async () => { unavailableAttempts++; const error = new Error('unavailable'); error.unavailable = true; throw error },
+  })
+  await assert.rejects(unavailable.plan({ event: 'plan', phase: 'Build', candidates: [candidate] }), /Coordinator plan failed/)
+  assert.equal(unavailableAttempts, 1)
+})
