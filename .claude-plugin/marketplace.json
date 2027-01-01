@@ -11,6 +11,16 @@
       "name": "doctrine",
       "source": "./",
       "description": "Agent workflow doctrine with enforcement hooks, structured results and root-only personality injection."
+    },
+    {
+      "name": "imperium-tools",
+      "source": "./plugins/imperium-tools",
+      "description": "Command-line tools for plans, usage reports, hardware traces, changelogs, document search and checks, stored large output, merge trains, worktree retirement and creation, and pre-push checks. No hooks and no background work."
+    },
+    {
+      "name": "imperium-cas",
+      "source": "./plugins/imperium-cas",
+      "description": "Exact maths for agents as a command-line tool: simplify, solve, calculus, matrices and checks of equality, each call in a locked worker."
     }
   ]
 }
