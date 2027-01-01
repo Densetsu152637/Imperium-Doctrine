@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { analyzeRoot } from './audit.mjs';
-import { capabilityMatrix } from './registry.mjs';
+import { capabilityMatrix, guideCoverage } from './registry.mjs';
 import { isMain } from '../../hooks/lib/hook-io.mjs';
 
 export const VERSION = '1.0.0';
@@ -46,8 +46,8 @@ export async function main(args = process.argv.slice(2), io = process) {
   try {
     const options = parseArgs(args);
     if (options.version) { io.stdout.write(`${VERSION}\n`); return 0; }
-    if (options.help) { io.stdout.write('Usage: node scripts/code-audit.mjs [root] [--before root] [--json] [--capabilities]\n'); return 0; }
-    if (options.capabilities) { io.stdout.write(`${JSON.stringify({ schemaVersion: 1, toolVersion: VERSION, packs: capabilityMatrix() }, null, 2)}\n`); return 0; }
+    if (options.help) { io.stdout.write('Usage: node scripts/code-audit.mjs [root] [--before root] [--json] [--capabilities] [--max-files n] [--max-file-bytes n] [--max-total-bytes n]\n'); return 0; }
+    if (options.capabilities) { io.stdout.write(`${JSON.stringify({ schemaVersion: 1, toolVersion: VERSION, packs: capabilityMatrix(), guides: guideCoverage() }, null, 2)}\n`); return 0; }
     const report = await analyzeRoot(options.root, options);
     io.stdout.write(options.json ? `${JSON.stringify(report, null, 2)}\n` : `${renderText(report)}\n`);
     return report.coverage.scanErrors.length || report.comparison?.beforeCoverage.scanErrors.length ? 2 : 0;

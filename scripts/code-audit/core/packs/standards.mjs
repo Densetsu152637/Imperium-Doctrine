@@ -11,7 +11,7 @@ export default function createRulePack() {
       dependencies: { status: 'partial', reason: 'Static relative imports are resolved; dynamic and package imports are not.' },
     },
     rules: [{
-      id: 'no-console-debug', title: 'Review debug console calls', severity: 'advisory', languages: ['javascript-family'],
+      id: 'no-console-debug', title: 'Review debug console calls', severity: 'advisory', languages: ['javascript-family'], guide: 'typescript-javascript', reference: 'Conventions — remove temporary debug output',
       analyze({ files, helpers }) {
         const findings = []; const abstentions = []; const perFileApplicability = [];
         for (const file of files) {
