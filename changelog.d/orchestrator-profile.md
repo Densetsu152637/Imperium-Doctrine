@@ -1,0 +1,1 @@
+Add a first-class `orchestrator` coordinator profile with bounded worker assignment and return reconciliation. Keep root authorization, acceptance, integration and publication exclusive to root; document the handoff fallback for hosts without a custom coordinator role.

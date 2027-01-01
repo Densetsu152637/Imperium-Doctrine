@@ -626,6 +626,18 @@
       "tier": "economy",
       "model": "haiku"
     },
+    "orchestrator": {
+      "keys": [
+        "name",
+        "description",
+        "tier",
+        "model"
+      ],
+      "name": "orchestrator",
+      "description": "Doctrine coordinator: assigns authorized workers, reconciles returns and reports gaps to root.",
+      "tier": "specialist",
+      "model": "sonnet"
+    },
     "researcher": {
       "keys": [
         "name",

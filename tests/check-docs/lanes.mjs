@@ -45,6 +45,12 @@ test('lane tag: a tagged Role line keeps its role word for root-only and leaf ch
   assert.equal(run({ 'agents/implementer.md': agent }).code, 0, 'a tagged agent body passes the Role: leaf. check');
   const wrong = run({ 'agents/implementer.md': agent.replace('Role: leaf.', 'Role: root.') });
   assert.match(wrong.out, /must carry `Role: leaf\.`/);
+  const coordinator = '---\nname: orchestrator\ntier: specialist\nmodel: sonnet\ndescription: "Doctrine coordinator: coordinates a fixed batch."\n---\n# Orchestrator\n\nRole: orchestrator. Lane: core. Load when: root assigns a batch.\n';
+  assert.equal(run({ 'agents/orchestrator.md': coordinator }).code, 0, 'the canonical orchestrator role is accepted');
+  const impersonation = run({ 'agents/implementer.md': coordinator.replace('name: orchestrator', 'name: implementer') });
+  assert.match(impersonation.out, /must carry `Role: leaf\.`/, 'a worker cannot claim the coordinator role');
+  const missing = run({ 'agents/orchestrator.md': coordinator.replace('Role: orchestrator.', 'No role.') });
+  assert.match(missing.out, /must carry `Role: orchestrator\.`/, 'the coordinator role is required');
 });
 
 test('laneTag and laneOf: tag first, then path default, else null', () => {

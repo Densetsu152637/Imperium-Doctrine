@@ -32,7 +32,8 @@ function checkAgentHead(repo, f, fm, raw, end) {
   const v = raw[di].replace(/^description:\s*/, '');
   if (/^[>|]/.test(v) || (di + 1 < end && /^\s+\S/.test(raw[di + 1]))) repo.add('error', f, di + 1, 'agent description must be one line');
   if (d.length > CONFIG.agentDescriptionMax) repo.add('error', f, di + 1, `agent description is ${d.length} chars (max ${CONFIG.agentDescriptionMax})`);
-  if (!d.startsWith(CONFIG.agentDescriptionPrefix)) repo.add('error', f, di + 1, `agent description must start "${CONFIG.agentDescriptionPrefix}"`);
+  const descriptionPrefix = fm.name === 'orchestrator' ? CONFIG.agentCoordinatorDescriptionPrefix : CONFIG.agentDescriptionPrefix;
+  if (!d.startsWith(descriptionPrefix)) repo.add('error', f, di + 1, `agent description must start "${descriptionPrefix}"`);
   return d.length;
 }
 
@@ -56,10 +57,13 @@ function checkPreloads(repo, f, raw, end) {
   }
 }
 
-/** Body carries `Role: leaf.` and no other Role line. */
-function checkAgentRole(repo, f, b) {
+/** The canonical coordinator alone carries `Role: orchestrator.`; every other agent remains a leaf. */
+function checkAgentRole(repo, f, fm, b) {
   const roles = [...b.matchAll(/^Role: ([A-Za-z]+)/gm)].map((m) => m[1]);
-  if (!/^Role: leaf\./m.test(b) || roles.some((r) => r !== 'leaf')) repo.add('error', f, 1, 'agent body must carry `Role: leaf.` and no other Role line');
+  const expected = f === `${CONFIG.agentsDir}/orchestrator.md` && fm.name === 'orchestrator' ? 'orchestrator' : 'leaf';
+  if (!new RegExp(`^Role: ${expected}\\.`, 'm').test(b) || roles.some((r) => r !== expected)) {
+    repo.add('error', f, 1, `agent body must carry \`Role: ${expected}.\` and no other Role line`);
+  }
 }
 
 /**
@@ -81,7 +85,7 @@ export function checkAgents(repo) {
     checkDuplicateKeys(repo, f, raw, end);
     descriptionTotal += checkAgentHead(repo, f, fm, raw, end);
     checkPreloads(repo, f, raw, end);
-    checkAgentRole(repo, f, b);
+    checkAgentRole(repo, f, fm, b);
     scanRoleRefs(repo, f, raw, 0);
   }
   if (descriptionTotal) repo.size?.('agent descriptions total', descriptionTotal, CONFIG.budgets.agentDescriptionsTotal);

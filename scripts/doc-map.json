@@ -32,6 +32,7 @@
     { "path": "guides/validation.md", "kind": "reference", "target": null, "status": "done" },
     { "path": "workflows/AGENTS.root.md", "kind": "reference", "target": null, "status": "done" },
     { "path": "workflows/AGENTS.leaf.md", "kind": "reference", "target": null, "status": "done" },
+    { "path": "workflows/AGENTS.orchestrator.md", "kind": "reference", "target": null, "status": "done" },
     { "path": "workflows/AGENTS.architecture.md", "kind": "stub", "target": "doctrine:architecture", "status": "done" },
     { "path": "workflows/AGENTS.audio.md", "kind": "stub", "target": "doctrine:media-analysis", "status": "done" },
     { "path": "workflows/AGENTS.browser.md", "kind": "stub", "target": "doctrine:browser-verification", "status": "done" },
